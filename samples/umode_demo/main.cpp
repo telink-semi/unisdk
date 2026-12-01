@@ -26,9 +26,8 @@ typedef enum
 } user_request_t;
 
 static volatile user_request_t user_request = USER_REQUEST_NONE;
-static volatile uint8_t        tx_done      = 0;
 
-UARTDriver uart0(TLK_UART0);
+UARTDriver uart0(&tlk_uart0);
 
 /* --- Helpers --- */
 static inline void user_request_set(user_request_t req)
@@ -36,18 +35,24 @@ static inline void user_request_set(user_request_t req)
     user_request = req;
 }
 
-void tx_handler(void)
-{
-    tx_done = 1;
-}
-
 void uart_print(const char* text, uint32_t timeout_us)
 {
-    uart0.sendBytes((const uint8_t*) text, strlen(text), tx_handler, timeout_us);
-    while (!tx_done)
+    const uint8_t* buff = (const uint8_t*) text;
+    uint32_t       left = strlen(text);
+
+    // tx stops with TLK_UART_TX_INCOMPLETE if the TX FIFO got empty, so send the rest
+    while (left)
     {
+        tlk_uart_xfer_status tx_status = uart0.tx(buff, left, timeout_us);
+
+        if (tx_status.status != TLK_UART_TX_INCOMPLETE)
+        {
+            break;
+        }
+
+        buff += tx_status.count;
+        left -= tx_status.count;
     }
-    tx_done = 0;
 }
 /* --- Helpers --- */
 

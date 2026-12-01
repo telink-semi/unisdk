@@ -111,13 +111,17 @@ endmacro()
 # Kconfig symbol, so a module that isn't enabled adds nothing. The Kconfig
 # side does the same discovery with `orsource "*/Kconfig"`, see modules/Kconfig.
 # BINARY_DIR is only needed when MODULES_DIR is outside the current source tree.
+# Modules named in the caller's TLK_MODULES_SKIP list are left out.
 function(telink_add_modules MODULES_DIR)
     set(BINARY_DIR ${ARGV1})
     file(GLOB module_cmakes CONFIGURE_DEPENDS "${MODULES_DIR}/*/CMakeLists.txt")
     foreach(module_cmake IN LISTS module_cmakes)
         get_filename_component(module_dir ${module_cmake} DIRECTORY)
+        get_filename_component(module_name ${module_dir} NAME)
+        if(module_name IN_LIST TLK_MODULES_SKIP)
+            continue()
+        endif()
         if(BINARY_DIR)
-            get_filename_component(module_name ${module_dir} NAME)
             add_subdirectory(${module_dir} ${BINARY_DIR}/${module_name})
         else()
             add_subdirectory(${module_dir})

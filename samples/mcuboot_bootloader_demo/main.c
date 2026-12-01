@@ -16,9 +16,13 @@
 
 #define DFU_BUTTON_DEBOUNCE_MS 30
 
+// UART device by its number (CONFIG_TLK_MCUBOOT_SERIAL_UART)
+#define RECOVERY_UART_DEVICE(num)  _RECOVERY_UART_DEVICE(num)
+#define _RECOVERY_UART_DEVICE(num) (&tlk_uart##num)
+
 #if TLK_IS_ENABLED(CONFIG_TLK_MCUBOOT_SERIAL_TRANSPORT_UART) ||                                    \
     TLK_IS_ENABLED(CONFIG_TLK_DEBUG_LOG_INTERFACE_UART)
-static void configure_uart(enum tlk_uart_module uart, uint32_t baudrate,
+static void configure_uart(struct tlk_uart_device* dev, uint32_t baudrate,
                            enum tlk_uart_rx_timeout_mul rx_timeout_mul)
 {
     struct tlk_uart_config config = {
@@ -26,19 +30,21 @@ static void configure_uart(enum tlk_uart_module uart, uint32_t baudrate,
         .parity         = TLK_UART_PARITY_NONE,
         .stop_bit       = TLK_UART_STOP_BIT_ONE,
         .rx_timeout_mul = rx_timeout_mul,
-        .tx_port_pin =
-            (struct tlk_gpio_port_pin){
-                .port = RECOVERY_UART_TX_PORT,
-                .pin  = RECOVERY_UART_TX_PIN,
-            },
-        .rx_port_pin =
-            (struct tlk_gpio_port_pin){
-                .port = RECOVERY_UART_RX_PORT,
-                .pin  = RECOVERY_UART_RX_PIN,
-            },
     };
 
-    tlk_uart_configure(uart, &config);
+    tlk_uart_configure(dev, &config);
+
+#if TLK_IS_ENABLED(CONFIG_TLK_UART_USE_TX)
+    const struct tlk_gpio_port_pin tx_port_pin = {.port = RECOVERY_UART_TX_PORT,
+                                                  .pin  = RECOVERY_UART_TX_PIN};
+    tlk_uart_tx_configure(dev, tx_port_pin);
+#endif
+
+#if TLK_IS_ENABLED(CONFIG_TLK_UART_USE_RX)
+    const struct tlk_gpio_port_pin rx_port_pin = {.port = RECOVERY_UART_RX_PORT,
+                                                  .pin  = RECOVERY_UART_RX_PIN};
+    tlk_uart_rx_configure(dev, rx_port_pin);
+#endif
 }
 #endif
 
@@ -73,7 +79,7 @@ void tlk_mcuboot_prepare_recovery(void)
 
 #if TLK_IS_ENABLED(CONFIG_TLK_MCUBOOT_SERIAL_TRANSPORT_UART)
     configure_uart(
-        (enum tlk_uart_module) CONFIG_TLK_MCUBOOT_SERIAL_UART, 115200, TLK_UART_RX_TIMEOUT_MUL_4);
+        RECOVERY_UART_DEVICE(CONFIG_TLK_MCUBOOT_SERIAL_UART), 115200, TLK_UART_RX_TIMEOUT_MUL_4);
 #endif
 }
 
@@ -82,7 +88,7 @@ int main(void)
     tlk_core_interrupt_enable();
 
 #if TLK_IS_ENABLED(CONFIG_TLK_DEBUG_LOG_INTERFACE_UART)
-    configure_uart(TLK_UART0, CONFIG_TLK_UART0_AC_BAUDRATE, TLK_UART_RX_TIMEOUT_MUL_2);
+    configure_uart(&tlk_uart0, CONFIG_TLK_UART0_AC_BAUDRATE, TLK_UART_RX_TIMEOUT_MUL_2);
 #endif
 
     tlk_mcuboot_run();

@@ -1,7 +1,8 @@
-# Every module under this directory (and under the application's own
-# modules/, if it has one) is picked up automatically - each one defines its
-# own enable symbol. Keep in sync with telink_add_modules() in
-# cmake/modules/extensions.cmake.
+# Every module under this directory and under the project's own modules/ is
+# picked up automatically - each one defines its own enable symbol. Keep in
+# sync with modules/CMakeLists.txt.
+# TODO: add a variable saying where to take the modules from (CMake has
+# TLK_PROJECT_MODULES), so they aren't sourced from both places at once.
 
 menu "Modules configuration"
 

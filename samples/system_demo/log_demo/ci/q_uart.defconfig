@@ -1,0 +1,2 @@
+# Queued logs over UART, without the task planner (the application flushes the queue)
+CONFIG_TLK_TASK_PLANNER=n

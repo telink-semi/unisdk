@@ -22,6 +22,15 @@ endchoice
 config TLK_SOC_SERIES
     string
 
+# Preferred toolchains of the selected soc series - keys of
+# toolchain_versions in core/toolchains.yaml. Each soc/<SERIES>/Kconfig.soc
+# sets them; the build picks one by toolchain type (andes / zephyr).
+config TLK_TOOLCHAIN
+    string
+
+config TLK_TOOLCHAIN_ZEPHYR
+    string
+
 # Placed between the two choices only for menu order:
 # "SoC Series" -> "SoC" -> "Board".
 # The "SoC" choice (with prompt) is in each soc/<SERIES>/Kconfig.

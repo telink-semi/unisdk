@@ -13,4 +13,11 @@ config TLK_API_SLEEP
 
 endif # !TLK_TASK_PLANNER && !TLK_SOFTWARE_TIMERS
 
+config TLK_API_LED
+    bool "Enable LED API"
+    depends on TLK_GPIO_USE_PORT
+    select TLK_GPIO_AUTO_CONFIG
+    help
+      Enable the LED API for controlling board LEDs configured through pinmux.
+
 endmenu

@@ -126,7 +126,7 @@ if BT_TLX
 # Source the BLE controller Kconfig tree so that all controller config
 # symbols (TLK_BLE_ACL_*, TLK_BLE_HCI_*, etc.) are visible in Zephyr
 # builds when BT_TLX selects TLK_BLE_CONTROLLER.
-orsource "../subsystem/ble/controller/Kconfig"
+orsource "../modules/ble_controller/Kconfig"
 endif # BT_TLX
 
 endif # HAS_UNISDK

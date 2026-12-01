@@ -4,9 +4,9 @@ from pathlib import Path
 from scripts.pinmux.data.path_manager import PathManager
 from scripts.pinmux.data.pin_data import PinData
 from scripts.pinmux.data.pinmux_data import PinmuxData
-from scripts.pinmux.data.pinmux_function import PinmuxFunction
+from scripts.pinmux.data.pinmux_function import PinmuxAlias, PinmuxFunction
 from scripts.pinmux.data.pinmux_identifier import PinmuxIdentifier, PinmuxType
-from scripts.pinmux.data.pinmux_name import PinmuxFunctionName, PortName, PortPinName
+from scripts.pinmux.data.pinmux_name import PinmuxAliasName, PinmuxFunctionName, PortName, PortPinName
 from scripts.pinmux.data.port_data import PortData
 from scripts.readers.config_reader import ConfigReader
 from scripts.readers.yaml_reader import YamlReader
@@ -24,14 +24,22 @@ logger = logging.getLogger(__name__)
 class PinmuxContext:
     """Represent the context in which the given PinmuxData can be interpreted."""
 
-    id: PinmuxIdentifier = PinmuxIdentifier()
-    ports: dict[PortName, PortData] = {}
-    functions: dict[PinmuxFunctionName, PinmuxFunction] = {}
+    id: PinmuxIdentifier
+    ports: dict[PortName, PortData]
+    functions: dict[PinmuxFunctionName, PinmuxFunction]
+    aliases: dict[PinmuxAliasName, PinmuxAlias]
+    unavailable_aliases: dict[PinmuxAliasName, PinmuxFunctionName]
+    """Required aliases whose function is not enabled, so they cannot be assigned."""
 
     def __init__(self, path_manager: PathManager, chip_config: ConfigReader, build_config: ConfigReader) -> None:
         self.path_manager = path_manager
         self.chip_config = chip_config
         self.build_config = build_config
+        self.id = PinmuxIdentifier()
+        self.ports = {}
+        self.functions = {}
+        self.aliases = {}
+        self.unavailable_aliases = {}
 
     @property
     def port_names(self) -> set[PortName]:
@@ -40,6 +48,10 @@ class PinmuxContext:
     @property
     def function_names(self) -> set[PinmuxFunctionName]:
         return self.functions.keys()
+
+    @property
+    def alias_names(self) -> set[PinmuxAliasName]:
+        return self.aliases.keys()
 
     @property
     def default_pinmux_data(self) -> "PinmuxData":
@@ -52,7 +64,40 @@ class PinmuxContext:
             if function_data.default is not None and function_data.default.is_valid(self):
                 data.pinmux[function_data.default] = function_name
 
+        for alias_name, alias in self.aliases.items():
+            if alias.default is None or not alias.default.is_valid(self):
+                continue
+
+            function = data.pinmux.get(alias.default)
+
+            if alias.function is not None and function is None:
+                if alias.function not in alias.default.get(self).supported_functions:
+                    logger.warning(f"Default pin {alias.default} of {alias_name} does not support {alias.function}")
+                    continue
+
+                if not self.functions[alias.function].repeatable and alias.function in data.pinmux.values():
+                    logger.warning(f"Default pin {alias.default} of {alias_name} conflicts with {alias.function} default")
+                    continue
+
+                data.pinmux[alias.default] = function = alias.function
+
+            if alias.function not in (None, function):
+                logger.warning(f"Default pin {alias.default} of {alias_name} has the {function} function by default")
+                continue
+
+            data.aliases[alias_name] = alias.default
+
+        data.reconcile_aliases(self)
+
         return data
+
+    def alias_candidates(self, alias_name: PinmuxAliasName) -> list[PortPinName]:
+        """List the pins which the given alias can be bound to."""
+
+        function = self.aliases[alias_name].function
+
+        return sorted([pin.full_name for port in self.ports.values() if not port.disabled
+                       for pin in port.pins.values() if function is None or function in pin.supported_functions])
 
 
     @property
@@ -201,6 +246,40 @@ class PinmuxContext:
 
                 self.functions[function.name] = function
 
+        nested_aliases: dict[str, dict] = yaml.get("pinmux", {}).get("alias", {}) or {}
+
+        for group, aliases in nested_aliases.items():
+            for subname, alias_data in aliases.items():
+                alias = PinmuxAlias()
+                alias.name = PinmuxAliasName(f"{group}_{subname}".upper())
+                alias.depends_on = alias_data.get("depends_on", "GPIO")
+
+                if alias_data.get("function") is not None:
+                    alias.function = PinmuxFunctionName(str(alias_data.get("function")).upper())
+
+                if alias_data.get("default") is not None:
+                    alias.default = PortPinName(alias_data.get("default"))
+
+                alias.optional = alias_data.get("optional", False)
+
+                if not self.build_config.configs.get(alias.depends_on, None):
+                    logger.info(f"Skipping {alias.name} alias...")
+                    continue
+
+                # Only an alias of its own non-repeatable function may share the function name: it always
+                # sits on that function's pin, so its macros are the function's ones.
+                if alias.name in self.functions and (alias.function != alias.name or self.functions[alias.name].repeatable):
+                    logger.error(f"Alias {alias.name} clashes with the function of the same name")
+                    continue
+
+                if alias.function is not None and alias.function not in self.functions:
+                    if not alias.optional:
+                        self.unavailable_aliases[alias.name] = alias.function
+                    logger.warning(f"Skipping {alias.name} alias since {alias.function} function is not enabled...")
+                    continue
+
+                self.aliases[alias.name] = alias
+
     def read_id(self) -> None:
         """Read the identifier from the chip_config."""
 
@@ -232,3 +311,29 @@ class PinmuxContext:
 
         for port_pin, function in pinmux.pinmux.items():
             port_pin.get(self).selected_function = function
+
+        self.apply_aliases(pinmux)
+
+    def apply_aliases(self, pinmux: PinmuxData) -> None:
+        """Syncronize the given pinmux aliases with PinData's aliases property."""
+
+        for port in self.ports.values():
+            for pin in port.pins.values():
+                pin.aliases = tuple(pinmux.aliases_of(pin.full_name))
+
+    def select_alias(self, alias_name: PinmuxAliasName, port_pin: PortPinName | None, pinmux: PinmuxData) -> None:
+        """Bind the alias to the given pin (unbind if None), selecting the alias function on it if needed."""
+
+        pinmux.aliases.pop(alias_name, None)
+
+        if port_pin is not None:
+            pin = port_pin.get(self)
+            function = self.aliases[alias_name].function
+
+            if function is not None and pin.selected_function != function:
+                pin.select_function(function, pinmux)
+
+            pinmux.aliases[alias_name] = port_pin
+
+        pinmux.reconcile_aliases(self)
+        self.apply_aliases(pinmux)

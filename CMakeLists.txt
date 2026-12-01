@@ -1,34 +1,9 @@
-cmake_minimum_required(VERSION 3.20.0)
+# SDK body: added by telink_default.cmake (via find_package(Telink)) from an
+# application's CMakeLists.txt. Not a standalone project - configure a sample.
 
-set(AUTOCONF_H "${CMAKE_BINARY_DIR}/autoconf.h")
-set(PINMUX_H "${CMAKE_BINARY_DIR}/pinmux.h")
-
-
-# === Additional code ===
-
-# Set TELINK_BASE if not already set
-if(NOT DEFINED TELINK_BASE)
-    set(TELINK_BASE ${CMAKE_CURRENT_SOURCE_DIR})
-endif()
-
-# Add cmake modules to path
-list(APPEND CMAKE_MODULE_PATH ${TELINK_BASE}/cmake/modules)
-
-set(TELINK_ROOT_INCLUDED TRUE)
-
-if(NOT DEFINED TELINK_PACKAGE_INCLUDED)
-    # Load Telink default modules
-    find_package(Telink REQUIRED HINTS ${TELINK_BASE})
-endif()
-
-
-# Set project name
+# find_package(Telink) runs before the application's project(): the toolchain
+# is set by then, so the languages (ASM for startup code) are enabled here
 project(${TARGET_NAME} LANGUAGES ASM C CXX)
-
-# Add extensions
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
-
-include(extensions)
 
 # Include the sources
 list(APPEND SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/core/common/startup/cstartup_flash.S")
@@ -48,7 +23,6 @@ if(CONFIG_TLK_USE_CUSTOM_ARTIFACT_NAME)
 endif()
 
 message(STATUS "Output artifact: ${TLK_ARTIFACT_NAME}")
-# === Additional code ===
 
 
 # === Main Executable ===
@@ -109,7 +83,7 @@ endif()
 #! Wrap the interdependent static libraries in a linker group so the
 #! single-pass BFD linker can resolve backward references between them
 #! (e.g. BLE HAL → RF/SKE symbols provided by the SOC libraries).
-#! The group is closed after the subsystem (BLE) libraries are linked.
+#! The group is closed after the module (BLE) libraries are linked.
 target_link_libraries(${TARGET_NAME} PRIVATE "-Wl,--start-group")
 
 #! Main SOC lib last — provides symbols for all driver libs above
@@ -134,28 +108,6 @@ add_subdirectory(core)
 add_subdirectory(packages)
 add_subdirectory(system)
 add_subdirectory(modules)
-add_subdirectory(subsystem)
-
-# TODO: Why here??
-
-# Application-local modules: an out-of-tree application (built via
-# find_package(Telink) HINTS $ENV{TELINK_BASE}, see cmake/TelinkConfig.cmake)
-# may have its own modules/ directory - e.g. a module installed with
-# scripts/tlkpkg/registry_client.py install-module --target-root <app>. Its modules are
-# discovered the same way as the SDK's own (modules/Kconfig sources their
-# Kconfig), without duplicating when the application *is* this SDK checkout
-# (APPLICATION_SOURCE_DIR == TELINK_BASE). An application whose modules/ has
-# its own CMakeLists.txt (written by older tlkpkg module installers) keeps
-# using that instead.
-if(DEFINED APPLICATION_SOURCE_DIR
-   AND NOT APPLICATION_SOURCE_DIR STREQUAL TELINK_BASE
-   AND IS_DIRECTORY ${APPLICATION_SOURCE_DIR}/modules)
-    if(EXISTS ${APPLICATION_SOURCE_DIR}/modules/CMakeLists.txt)
-        add_subdirectory(${APPLICATION_SOURCE_DIR}/modules ${CMAKE_BINARY_DIR}/app_modules)
-    else()
-        telink_add_modules(${APPLICATION_SOURCE_DIR}/modules ${CMAKE_BINARY_DIR}/app_modules)
-    endif()
-endif()
 
 #! Close the linker group opened above. The resolver now repeatedly
 #! scans all archives inside the group until every symbol is resolved.

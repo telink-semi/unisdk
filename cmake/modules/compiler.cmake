@@ -2,27 +2,51 @@
 
 include_guard(GLOBAL)
 
-# Priority 0: Detect stale cache when SoC series or toolchain type changed.
+# The toolchain to use: the MCU package's preferred one for the toolchain
+# type (CONFIG_TLK_TOOLCHAIN / CONFIG_TLK_TOOLCHAIN_ZEPHYR, set per soc series
+# in its Kconfig.soc), a key of toolchain_versions in core/toolchains.yaml.
+if(NOT DEFINED CONFIG_TLK_TOOLCHAIN_TYPE)
+    set(CONFIG_TLK_TOOLCHAIN_TYPE "andes")
+endif()
+if(CONFIG_TLK_TOOLCHAIN_TYPE STREQUAL "zephyr")
+    set(TLK_TOOLCHAIN_NAME "${CONFIG_TLK_TOOLCHAIN_ZEPHYR}")
+else()
+    set(TLK_TOOLCHAIN_NAME "${CONFIG_TLK_TOOLCHAIN}")
+endif()
+
+# Priority 0: Detect stale cache when the selected toolchain changed.
 # This runs on EVERY cmake invocation, including re-configures triggered by
-# `make config`. Without this, switching SoC via Kconfig menuconfig would
-# silently use the old toolchain, causing binary corruption.
+# `make config`. Without this, switching SoC via Kconfig menuconfig (or the
+# toolchain type) would silently use the old toolchain, causing binary
+# corruption.
 #
-# When the SoC series or toolchain type has changed, unset the
-# TLK_TOOLCHAIN_* cached guard variables so that toolchain discovery
-# re-runs with the correct settings in this CMake invocation
-# CMake's cache conflict detection.
-if((DEFINED TLK_TOOLCHAIN_SOC_SERIES_CACHED
-        AND DEFINED CONFIG_TLK_SOC_SERIES
-        AND NOT "${TLK_TOOLCHAIN_SOC_SERIES_CACHED}" STREQUAL "${CONFIG_TLK_SOC_SERIES}")
-        OR
-   (DEFINED TLK_TOOLCHAIN_TYPE_CACHED
-        AND DEFINED CONFIG_TLK_TOOLCHAIN_TYPE
-        AND NOT "${TLK_TOOLCHAIN_TYPE_CACHED}" STREQUAL "${CONFIG_TLK_TOOLCHAIN_TYPE}"))
+# When the toolchain has changed, unset the TLK_TOOLCHAIN_* cached guard
+# variables so that toolchain discovery re-runs with the correct settings
+# in this CMake invocation.
+if(DEFINED TLK_TOOLCHAIN_NAME_CACHED
+        AND NOT "${TLK_TOOLCHAIN_NAME_CACHED}" STREQUAL "${TLK_TOOLCHAIN_NAME}")
+    message(STATUS "Toolchain changed: ${TLK_TOOLCHAIN_NAME_CACHED} -> ${TLK_TOOLCHAIN_NAME}")
     unset(TLK_TOOLCHAIN_DISCOVERED CACHE)
-    unset(TLK_TOOLCHAIN_SOC_SERIES_CACHED CACHE)
-    unset(TLK_TOOLCHAIN_TYPE_CACHED CACHE)
+    unset(TLK_TOOLCHAIN_NAME_CACHED CACHE)
     unset(TLK_TOOLCHAIN_PATH_CACHED CACHE)
     unset(TLK_TOOLCHAIN_PREFIX_CACHED CACHE)
+
+    # A new compiler on a configured cache makes CMake delete the whole cache.
+    # Drop only the old toolchain instead: its tools in the cache and CMake's
+    # compiler detection, so project() detects the new compiler.
+    if(DEFINED CACHE{CMAKE_C_COMPILER})
+        get_filename_component(_tlk_old_bin "$CACHE{CMAKE_C_COMPILER}" DIRECTORY)
+        get_cmake_property(_tlk_cache_vars CACHE_VARIABLES)
+
+        foreach(_tlk_var IN LISTS _tlk_cache_vars)
+            string(FIND "$CACHE{${_tlk_var}}" "${_tlk_old_bin}/" _tlk_pos)
+            if(_tlk_var MATCHES "^CMAKE_" AND _tlk_pos EQUAL 0)
+                unset(${_tlk_var} CACHE)
+            endif()
+        endforeach()
+
+        file(REMOVE_RECURSE "${CMAKE_BINARY_DIR}/CMakeFiles/${CMAKE_VERSION}")
+    endif()
 endif()
 include(extensions)
 
@@ -31,28 +55,26 @@ include(extensions)
 # checking CMAKE_C_COMPILER, so that Priority 0 can trigger re-discovery
 # by simply unsetting the guard without touching CMake internal variables.
 if(NOT DEFINED TLK_TOOLCHAIN_DISCOVERED)
-    # Step 0: Determine toolchain type (default: andes)
-    if(NOT DEFINED CONFIG_TLK_TOOLCHAIN_TYPE)
-        set(CONFIG_TLK_TOOLCHAIN_TYPE "andes")
-    endif()
     message(STATUS "Toolchain type: ${CONFIG_TLK_TOOLCHAIN_TYPE}")
 
     # Step 1: Determine TELINK_TOOLCHAIN_PATH
-    # Priority 1: Cached toolchain path (skip Python if SOC series and type match)
-    if(DEFINED TLK_TOOLCHAIN_SOC_SERIES_CACHED AND DEFINED CONFIG_TLK_SOC_SERIES
-            AND DEFINED TLK_TOOLCHAIN_TYPE_CACHED
-            AND "${TLK_TOOLCHAIN_SOC_SERIES_CACHED}" STREQUAL "${CONFIG_TLK_SOC_SERIES}"
-            AND "${TLK_TOOLCHAIN_TYPE_CACHED}" STREQUAL "${CONFIG_TLK_TOOLCHAIN_TYPE}")
+    # Priority 1: Cached toolchain path (skip Python if the toolchain matches)
+    if(DEFINED TLK_TOOLCHAIN_NAME_CACHED
+            AND DEFINED TLK_TOOLCHAIN_PATH_CACHED
+            AND "${TLK_TOOLCHAIN_NAME_CACHED}" STREQUAL "${TLK_TOOLCHAIN_NAME}")
         set(TELINK_TOOLCHAIN_PATH "${TLK_TOOLCHAIN_PATH_CACHED}")
         set(TLK_TOOLCHAIN_PREFIX "${TLK_TOOLCHAIN_PREFIX_CACHED}")
         set(TLK_TOOLCHAIN_EXTRA_FLAGS "${TLK_TOOLCHAIN_EXTRA_FLAGS_CACHED}")
-        message(STATUS "Using cached toolchain path for ${CONFIG_TLK_SOC_SERIES} (${CONFIG_TLK_TOOLCHAIN_TYPE}): ${TELINK_TOOLCHAIN_PATH}")
+        message(STATUS "Using cached toolchain path for ${TLK_TOOLCHAIN_NAME}: ${TELINK_TOOLCHAIN_PATH}")
     # Priority 2: Auto-discovery via Python script
     else()
-        if(NOT DEFINED CONFIG_TLK_SOC_SERIES)
-            message(FATAL_ERROR "CONFIG_TLK_SOC_SERIES is not defined. Kconfig may not have run.")
+        if(NOT TLK_TOOLCHAIN_NAME)
+            message(FATAL_ERROR
+                "No ${CONFIG_TLK_TOOLCHAIN_TYPE} toolchain set for SoC series '${CONFIG_TLK_SOC_SERIES}'. "
+                "Its MCU package must set TLK_TOOLCHAIN / TLK_TOOLCHAIN_ZEPHYR in Kconfig.soc "
+                "(or Kconfig may not have run).")
         endif()
-        message(STATUS "Discovering toolchain for SoC series: ${CONFIG_TLK_SOC_SERIES} (type: ${CONFIG_TLK_TOOLCHAIN_TYPE})")
+        message(STATUS "Discovering toolchain: ${TLK_TOOLCHAIN_NAME} (SoC series: ${CONFIG_TLK_SOC_SERIES}, type: ${CONFIG_TLK_TOOLCHAIN_TYPE})")
 
         set(TOOLCHAIN_DISCOVERY_SCRIPT "${TELINK_BASE}/scripts/toolchain_discovery.py")
         if(NOT EXISTS "${TOOLCHAIN_DISCOVERY_SCRIPT}")
@@ -66,8 +88,7 @@ if(NOT DEFINED TLK_TOOLCHAIN_DISCOVERED)
         execute_process(
             COMMAND ${PYTHON_EXECUTABLE}
                     "${TOOLCHAIN_DISCOVERY_SCRIPT}"
-                    --soc-series ${CONFIG_TLK_SOC_SERIES}
-                    --toolchain-type ${CONFIG_TLK_TOOLCHAIN_TYPE}
+                    --toolchain ${TLK_TOOLCHAIN_NAME}
                     --output json
                     ${_TLK_TOOLCHAIN_ROOT_ARGS}
             OUTPUT_VARIABLE TOOLCHAIN_JSON
@@ -79,7 +100,7 @@ if(NOT DEFINED TLK_TOOLCHAIN_DISCOVERED)
         if(NOT TOOLCHAIN_RESULT EQUAL 0)
             message(FATAL_ERROR
                 "Toolchain discovery failed: ${TOOLCHAIN_ERROR}\n"
-                "Please install the appropriate toolchain for ${CONFIG_TLK_SOC_SERIES} (type: ${CONFIG_TLK_TOOLCHAIN_TYPE}) and set "
+                "Please install the toolchain ${TLK_TOOLCHAIN_NAME} and set "
                 "the TELINK_TOOLCHAIN_PATH environment variable."
             )
         endif()
@@ -92,7 +113,7 @@ if(NOT DEFINED TLK_TOOLCHAIN_DISCOVERED)
         # Some toolchain builds (e.g. the hardware-FPU "v5f" variant) need extra
         # -march/-mabi flags that don't match the SoC-generic -mcpu default, so
         # that the correct multilib (matching libgcc/libc) is selected. Read
-        # them from soc.yaml via the discovery script's JSON output.
+        # them from toolchains.yaml via the discovery script's JSON output.
         set(TLK_TOOLCHAIN_EXTRA_FLAGS "")
         string(JSON TOOLCHAIN_EXTRA_FLAGS_JSON ERROR_VARIABLE _extra_flags_err GET "${TOOLCHAIN_JSON}" "extra_flags")
         if(NOT _extra_flags_err)
@@ -124,17 +145,16 @@ if(NOT DEFINED TLK_TOOLCHAIN_DISCOVERED)
 
     # Step 3: Cache the discovered path into CMakeCache
     # This saves re-running Python discovery on subsequent cmake re-configures
-    # as long as the SoC series and toolchain type have not changed.
+    # as long as the selected toolchain has not changed.
     #
-    # SOC series and toolchain type are cached unconditionally (even when
+    # The toolchain name is cached unconditionally (even when
     # TELINK_TOOLCHAIN_PATH is set via env var) so that Priority 0 can
-    # detect SOC changes on subsequent cmake re-configures.
-    set(TLK_TOOLCHAIN_SOC_SERIES_CACHED "${CONFIG_TLK_SOC_SERIES}" CACHE STRING "SoC series for cached toolchain path" FORCE)
-    set(TLK_TOOLCHAIN_TYPE_CACHED "${CONFIG_TLK_TOOLCHAIN_TYPE}" CACHE STRING "Toolchain type for cached toolchain path" FORCE)
+    # detect toolchain changes on subsequent cmake re-configures.
+    set(TLK_TOOLCHAIN_NAME_CACHED "${TLK_TOOLCHAIN_NAME}" CACHE STRING "Toolchain name for cached toolchain path" FORCE)
     if(NOT DEFINED ENV{TELINK_TOOLCHAIN_PATH})
         set(TLK_TOOLCHAIN_PATH_CACHED "${TELINK_TOOLCHAIN_PATH}" CACHE PATH "Discovered Telink toolchain path" FORCE)
         set(TLK_TOOLCHAIN_PREFIX_CACHED "${TLK_TOOLCHAIN_PREFIX}" CACHE STRING "Toolchain prefix for cached toolchain path" FORCE)
-        message(STATUS "Cached toolchain path for ${CONFIG_TLK_SOC_SERIES} (${CONFIG_TLK_TOOLCHAIN_TYPE}): ${TELINK_TOOLCHAIN_PATH}")
+        message(STATUS "Cached toolchain path for ${TLK_TOOLCHAIN_NAME}: ${TELINK_TOOLCHAIN_PATH}")
     endif()
 
 
@@ -145,7 +165,7 @@ if(NOT DEFINED TLK_TOOLCHAIN_DISCOVERED)
     )
 
     # Mark toolchain as discovered so subsequent cmake re-configures
-    # skip re-discovery as long as the SOC hasn't changed.
+    # skip re-discovery as long as the toolchain hasn't changed.
     set(TLK_TOOLCHAIN_DISCOVERED TRUE CACHE INTERNAL "Toolchain has been discovered" FORCE)
 endif()
 

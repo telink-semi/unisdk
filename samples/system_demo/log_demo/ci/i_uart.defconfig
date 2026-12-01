@@ -1,0 +1,3 @@
+# Immediate (blocking) logs over UART, without the task planner
+CONFIG_TLK_TASK_PLANNER=n
+CONFIG_TLK_DEBUG_LOG_PRIO_IMMEDIATE=y

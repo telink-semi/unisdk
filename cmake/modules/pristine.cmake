@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
+# TODO: review!
+#
 # Pristine (config/build cleanup) capability for the Telink build system.
 #
 # This file serves two modes, dispatched via CMAKE_SCRIPT_MODE_FILE:

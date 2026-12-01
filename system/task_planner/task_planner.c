@@ -2,7 +2,6 @@
 #include "common/include/tlk_init.h"
 #include "core/include/tlk_core.h"
 #include "core/include/tlk_mtimer.h"
-#include "core/include/tlk_stimer.h"
 #include <string.h>
 
 #if TLK_IS_ENABLED(CONFIG_TLK_TASK_PLANNER_WORK_QUEUE)
@@ -11,10 +10,6 @@
 
 #if TLK_IS_ENABLED(CONFIG_TLK_PM)
 #include "core/include/tlk_pm.h"
-
-#define systicks_to_mticks(sticks)                                                                 \
-    (((uint64_t) (sticks) * UNISDK_MTIMER_CYCLES_PER_SECOND) / TLK_STIMER_TICK_1S)
-
 #endif
 
 static void tlk_task_idle(void);
@@ -125,14 +120,12 @@ void tlk_task_planner_run(void)
 
 static void tlk_task_idle(void)
 {
-
+    uint64_t now      = tlk_mtimer_get_mtime();
     uint64_t mtimecmp = tlk_mtimer_get_mtime_compare();
-    if ((tlk_mtimer_get_mtime() < mtimecmp) && !is_tlk_work())
-    {
 
+    if ((now < mtimecmp) && !is_tlk_work())
+    {
 #if TLK_IS_ENABLED(CONFIG_TLK_PM)
-        uint64_t now                  = tlk_mtimer_get_mtime();
-        uint32_t tl_stimer_sleep_tick = tlk_stimer_get_tick();
         uint32_t sleep_duration_ms = ((mtimecmp - now) / (UNISDK_MTIMER_CYCLES_PER_SECOND / 1000));
         enum tlk_pm_sleep_mode mode =
             TLK_IF_ENABLED_ELSE(CONFIG_TLK_PM_RAM_RETENTION_ENABLE,
@@ -141,12 +134,10 @@ static void tlk_task_idle(void)
                                                      (TLK_PM_SLEEP_MODE_DEEP_SLEEP),
                                                      (TLK_PM_SLEEP_MODE_SUSPEND))));
         enum tlk_pm_sleep_status pm_sleep_state = TLK_PM_SLEEP_MS(mode, sleep_duration_ms);
+        // The PM driver recovers the MTIMER and its compare value. If the wakeup came after the
+        // deadline, the MTIMER interrupt is pending and fires once the interrupts are enabled.
         if (pm_sleep_state == TLK_PM_SLEEP_OK || pm_sleep_state == TLK_PM_SLEEP_SUSPEND_FALLBACK)
         {
-            now += systicks_to_mticks(tlk_stimer_get_tick() - tl_stimer_sleep_tick);
-            tlk_mtimer_set_mtime(now);
-            // fire mtimer IRQ immediately, if wakeup later than mtimecmp and IRQ possibly missed.
-            // tlk_mtimer_set_mtime_compare(now+1);
             return;
         }
         else

@@ -1,4 +1,4 @@
-from scripts.pinmux.data.pinmux_name import PinmuxFunctionName, PortPinName
+from scripts.pinmux.data.pinmux_name import PinmuxAliasName, PinmuxFunctionName, PortPinName
 
 
 class PinmuxError(Exception):
@@ -23,3 +23,23 @@ class UnassignedFunctionError(PinmuxError):
     @property
     def stringified_functions(self) -> str:
         return ", ".join(self.unassigned)
+
+
+class UnavailableAliasError(PinmuxError):
+    def __init__(self, unavailable: dict[PinmuxAliasName, PinmuxFunctionName]) -> None:
+        self.unavailable = unavailable
+        super().__init__(f"Required alias function is not enabled: {self.stringified_aliases}")
+
+    @property
+    def stringified_aliases(self) -> str:
+        return "; ".join([f"{alias} needs {function}" for alias, function in self.unavailable.items()])
+
+
+class MismatchedAliasError(PinmuxError):
+    def __init__(self, mismatched: dict[PinmuxAliasName, PortPinName]) -> None:
+        self.mismatched = mismatched
+        super().__init__(f"Alias function mismatch detected: {self.stringified_aliases}")
+
+    @property
+    def stringified_aliases(self) -> str:
+        return "; ".join([f"{alias}: {port_pin}" for alias, port_pin in self.mismatched.items()])

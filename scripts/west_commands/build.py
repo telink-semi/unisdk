@@ -327,9 +327,8 @@ class Build(WestCommand):
             "-G", "Ninja",
         ]
         
-        # Add Telink package path
-        telink_package_dir = pathlib.Path(os.environ['TELINK_BASE']) / 'cmake'
-        cmake_args.extend(['-DTelink_DIR=' + str(telink_package_dir)])
+        # SDK to build against (CMake finds cmake/TelinkConfig.cmake in it)
+        cmake_args.extend(['-DCMAKE_PREFIX_PATH=' + pathlib.Path(os.environ['TELINK_BASE']).as_posix()])
         
         # Add SOC and BOARD parameters if provided
         if hasattr(args, 'soc') and args.soc:

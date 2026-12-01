@@ -10,8 +10,12 @@
             .cs   = {PINMUX_SPI##num##_CS_PORT, PINMUX_SPI##num##_CS_PIN},                         \
             .sck  = {PINMUX_SPI##num##_SCK_PORT, PINMUX_SPI##num##_SCK_PIN},                       \
             .mosi = {PINMUX_SPI##num##_MOSI_PORT, PINMUX_SPI##num##_MOSI_PIN},                     \
-            .miso = {PINMUX_SPI##num##_MISO_PORT, PINMUX_SPI##num##_MISO_PIN},                     \
-        };                                                                                         \
+            TLK_IF_ENABLED(CONFIG_TLK_SPI##num##_MISO_RESERVE_PINMUX,                              \
+                           (.miso = {PINMUX_SPI##num##_MISO_PORT, PINMUX_SPI##num##_MISO_PIN}, ))  \
+                TLK_IF_ENABLED(                                                                    \
+                    CONFIG_TLK_SPI##num##_IO23_RESERVE_PINMUX,                                     \
+                    (.io2 = {PINMUX_SPI##num##_IO2_PORT, PINMUX_SPI##num##_IO2_PIN},               \
+                     .io3 = {PINMUX_SPI##num##_IO3_PORT, PINMUX_SPI##num##_IO3_PIN}, ))};          \
                                                                                                    \
         tlk_spi_pinmux_configure(&tlk_spi##num, &pinmux);                                          \
                                                                                                    \

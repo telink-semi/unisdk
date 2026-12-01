@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Toolchain discovery script for UniSDK.
-This script finds the appropriate toolchain path for a given SoC series.
+This script finds the path of a toolchain defined in core/toolchains.yaml
+(the MCU package picks which one via TLK_TOOLCHAIN / TLK_TOOLCHAIN_ZEPHYR).
 If toolchain is not found, it can optionally download it.
 
 Search order when TELINK_TOOLCHAIN_PATH is set (toolchain_root):
@@ -43,29 +44,19 @@ except ImportError:
 SETTINGS_FILENAME = 'settings.json'
 CONVENTION_ROOT = 'toolchains'
 
-def load_soc_yaml(soc_yaml_path):
-    """Load soc.yaml and return mapping."""
+def load_toolchains_yaml(toolchains_yaml_path):
+    """Load toolchains.yaml and return mapping."""
     try:
-        with open(soc_yaml_path, 'r', encoding='utf-8') as f:
+        with open(toolchains_yaml_path, 'r', encoding='utf-8') as f:
             data = yaml.safe_load(f)
         return data
     except Exception as e:
-        print(f"Error loading {soc_yaml_path}: {e}", file=sys.stderr)
+        print(f"Error loading {toolchains_yaml_path}: {e}", file=sys.stderr)
         return None
 
-def get_toolchain_version_for_soc(soc_series, soc_data, toolchain_type='andes'):
-    """Return the toolchain version required for the given SoC series."""
-    if not soc_data:
-        return None
-    key = 'toolchain' if toolchain_type == 'andes' else 'toolchain_zephyr'
-    series = soc_data.get('soc_series', {})
-    if soc_series in series:
-        return series[soc_series].get(key)
-    return None
-
-def get_toolchain_info(version, soc_data):
+def get_toolchain_info(version, toolchains_data):
     """Return info dict for a toolchain version."""
-    versions = soc_data.get('toolchain_versions', {})
+    versions = toolchains_data.get('toolchain_versions', {})
     if version in versions:
         info = versions[version].copy()
         info.setdefault('prefix', 'riscv32-elf-')
@@ -202,7 +193,7 @@ def find_toolchain_vscode(toolchain_version, info):
 
     The Telink VS Code extension (extension ID 'tlk') stores toolchain paths
     under keys like 'tlk.<description>' where <description> matches the
-    'description' field in soc.yaml toolchain_versions.
+    'description' field in toolchains.yaml toolchain_versions.
     """
     system = platform.system()
     if system == "Windows":
@@ -334,10 +325,12 @@ def _extract_archive(archive_path, extract_dir):
             zipf.extractall(extract_dir)
     elif archive_path.endswith('.tar.gz') or archive_path.endswith('.tgz'):
         with tarfile.open(archive_path, 'r:gz') as tar:
-            tar.extractall(extract_dir, filter='data')
+            # The "data" filter exists from Python 3.10.12/3.11.4/3.12 - older ones extract as before.
+            tar.extractall(extract_dir, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
     elif archive_path.endswith('.tar.xz'):
         with tarfile.open(archive_path, 'r:xz') as tar:
-            tar.extractall(extract_dir, filter='data')
+            # The "data" filter exists from Python 3.10.12/3.11.4/3.12 - older ones extract as before.
+            tar.extractall(extract_dir, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
     elif archive_path.endswith('.7z'):
         if not _HAS_PY7ZR:
             raise RuntimeError(
@@ -423,25 +416,24 @@ def download_toolchain(version, info, target_dir=None):
         return target_dir
 
 
-def discover_toolchain(soc_series, soc_data, toolchain_root=None, toolchain_type='andes'):
+def discover_toolchain(toolchain_version, toolchains_data, toolchain_root=None):
     """Main discovery logic.
 
     Args:
-        soc_series: SoC series name (e.g. TL321X)
-        soc_data: Parsed soc.yaml data
+        toolchain_version: Toolchain name, a key of toolchain_versions in
+            toolchains.yaml (e.g. andes-riscv32-v5-gcc14.2)
+        toolchains_data: Parsed toolchains.yaml data
         toolchain_root: Optional root directory for toolchain storage.
             When set, searches {root}/settings.json and {root}/toolchains/<version>/<subdir>.
             When not set (None), searches ~/.telink/toolchains/<version>/<subdir>.
-        toolchain_type: Toolchain type ('andes' or 'zephyr').
 
     Returns:
         (path, version, prefix, source) on success, or (None, version, prefix, None) on failure.
     """
-    toolchain_version = get_toolchain_version_for_soc(soc_series, soc_data, toolchain_type)
-    if not toolchain_version:
-        raise ValueError(f"No toolchain version defined for SoC series {soc_series}")
+    if toolchain_version not in toolchains_data.get('toolchain_versions', {}):
+        raise ValueError(f"Unknown toolchain '{toolchain_version}' (not defined in toolchains.yaml)")
 
-    info = get_toolchain_info(toolchain_version, soc_data)
+    info = get_toolchain_info(toolchain_version, toolchains_data)
     prefix = info['prefix']
     subdir = info['subdir']
 
@@ -543,13 +535,13 @@ def discover_toolchain(soc_series, soc_data, toolchain_root=None, toolchain_type
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Discover toolchain path for given SoC series.")
-    parser.add_argument("--soc-series", required=True, help="SoC series (e.g., TL321X)")
-    parser.add_argument("--soc-yaml", default=None, help="Path to soc.yaml (default: <script_dir>/../core/soc.yaml)")
+    parser = argparse.ArgumentParser(description="Discover the path of a toolchain defined in toolchains.yaml.")
+    parser.add_argument("--toolchain", required=True,
+                        help="Toolchain name from toolchains.yaml (e.g., andes-riscv32-v5-gcc14.2)")
+    parser.add_argument("--toolchains-yaml", default=None,
+                        help="Path to toolchains.yaml (default: <script_dir>/../core/toolchains.yaml)")
     parser.add_argument("--toolchain-root", default=None,
                         help="Toolchain root directory (default: value of TELINK_TOOLCHAIN_PATH env var)")
-    parser.add_argument("--toolchain-type", default="andes", choices=["andes", "zephyr"],
-                        help="Toolchain type (default: andes)")
     parser.add_argument("--output", choices=["path", "json"], default="path",
                         help="Output format: path (just the path) or json (structured)")
     args = parser.parse_args()
@@ -557,26 +549,25 @@ def main():
     # Determine toolchain_root: CLI arg > env var
     toolchain_root = args.toolchain_root or os.environ.get('TELINK_TOOLCHAIN_PATH')
 
-    # Determine soc.yaml path
-    if args.soc_yaml is None:
+    # Determine toolchains.yaml path
+    if args.toolchains_yaml is None:
         script_dir = Path(__file__).parent
-        default_yaml = script_dir.parent / "core" / "soc.yaml"
-        soc_yaml_path = str(default_yaml)
+        default_yaml = script_dir.parent / "core" / "toolchains.yaml"
+        toolchains_yaml_path = str(default_yaml)
     else:
-        soc_yaml_path = args.soc_yaml
+        toolchains_yaml_path = args.toolchains_yaml
 
-    if not os.path.exists(soc_yaml_path):
-        print(f"Error: soc.yaml not found at {soc_yaml_path}", file=sys.stderr)
+    if not os.path.exists(toolchains_yaml_path):
+        print(f"Error: toolchains.yaml not found at {toolchains_yaml_path}", file=sys.stderr)
         sys.exit(1)
 
-    soc_data = load_soc_yaml(soc_yaml_path)
-    if not soc_data:
+    toolchains_data = load_toolchains_yaml(toolchains_yaml_path)
+    if not toolchains_data:
         sys.exit(1)
 
     try:
         path, version, prefix, found_by = discover_toolchain(
-            args.soc_series, soc_data, toolchain_root=toolchain_root,
-            toolchain_type=args.toolchain_type
+            args.toolchain, toolchains_data, toolchain_root=toolchain_root
         )
     except ValueError as e:
         print(f"Error: {e}", file=sys.stderr)
@@ -584,7 +575,7 @@ def main():
 
     if path:
         if args.output == "json":
-            info = get_toolchain_info(version, soc_data)
+            info = get_toolchain_info(version, toolchains_data)
             result = {
                 "toolchain_path": path,
                 "toolchain_version": version,

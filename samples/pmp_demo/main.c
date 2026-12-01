@@ -47,7 +47,7 @@ int main(void)
 
 #if defined(CONFIG_TLK_PMP_DEMO_TOR)
     TLK_LOG_INFO(pmp_demo,
-                 "PMP TOR: protected [0x%08x, 0x%08x), length %d bytes",
+                 "PMP TOR: protected [0x%08" PRIx32 ", 0x%08" PRIx32 "), length %d bytes",
                  (uint32_t) (demo_array + 8),
                  (uint32_t) (demo_array + 16),
                  8);
@@ -57,7 +57,7 @@ int main(void)
 
 #elif defined(CONFIG_TLK_PMP_DEMO_NAPOT)
     TLK_LOG_INFO(pmp_demo,
-                 "PMP NAPOT: protected [0x%08x, 0x%08x), length %d bytes",
+                 "PMP NAPOT: protected [0x%08" PRIx32 ", 0x%08" PRIx32 "), length %d bytes",
                  (uint32_t) (demo_array + 8),
                  (uint32_t) (demo_array + 8 + 8),
                  8);

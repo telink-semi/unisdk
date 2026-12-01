@@ -15,34 +15,39 @@ extern "C"
 }
 #endif
 
-#define UART_NUM        TLK_UART1
+#define UART_DEV        (&tlk_uart1)
 #define UART_TIMEOUT    TLK_SEC_TO_US(5)
 #define HCI_BUFFER_SIZE 256
 
-UARTDriver uart(UART_NUM);
+UARTDriver uart(UART_DEV);
 
-uint8_t                 hci_rx_buffer[HCI_BUFFER_SIZE];
-uint8_t                 hci_tx_buffer[HCI_BUFFER_SIZE];
-static volatile uint8_t tx_done  = 0;
-static volatile uint8_t rx_count = 0;
+uint8_t                  hci_rx_buffer[HCI_BUFFER_SIZE];
+uint8_t                  hci_tx_buffer[HCI_BUFFER_SIZE];
+static volatile bool     rx_done  = false;
+static volatile uint32_t rx_count = 0;
 
-void tx_handler(void)
+static void rx_handler(tlk_uart_xfer_status rx_status)
 {
-    tx_done = 1;
+    // On error the received data is dropped
+    rx_count = (rx_status.status == TLK_UART_ERROR) ? 0 : rx_status.count;
+    rx_done  = true;
 }
 
-void rx_handler(uint32_t count)
+static void uart_send_bytes(const uint8_t* data, uint32_t len, uint32_t timeout_us)
 {
-    rx_count = count;
-}
-
-void uart_send_bytes(const uint8_t* data, uint32_t len, uint32_t timeout_us)
-{
-    uart.sendBytes(data, len, tx_handler, timeout_us);
-    while (!tx_done)
+    // tx stops with TLK_UART_TX_INCOMPLETE if the TX FIFO got empty, so send the rest
+    while (len)
     {
+        tlk_uart_xfer_status tx_status = uart.tx(data, len, timeout_us);
+
+        if (tx_status.status != TLK_UART_TX_INCOMPLETE)
+        {
+            break;
+        }
+
+        data += tx_status.count;
+        len -= tx_status.count;
     }
-    tx_done = 0;
 }
 
 static int app_ble_controller_hci_send_data(uint32_t h, uint8_t* para, uint32_t n)
@@ -59,36 +64,40 @@ static int app_ble_controller_hci_send_data(uint32_t h, uint8_t* para, uint32_t 
 
 int main(void)
 {
-    struct tlk_uart_config config = {.baudrate = 115200,
-                                     .parity   = TLK_UART_PARITY_NONE,
-                                     .stop_bit = TLK_UART_STOP_BIT_ONE,
-                                     .tx_port_pin =
-                                         (struct tlk_gpio_port_pin) {
-                                             .port = TLK_GPIO_PORT_B,
-                                             .pin  = TLK_GPIO_PIN_3,
-                                         },
-                                     .rx_port_pin = (struct tlk_gpio_port_pin) {
-                                         .port = TLK_GPIO_PORT_B,
-                                         .pin  = TLK_GPIO_PIN_2,
-                                     }};
+    struct tlk_uart_config config = {
+        .baudrate       = 115200,
+        .parity         = TLK_UART_PARITY_NONE,
+        .stop_bit       = TLK_UART_STOP_BIT_ONE,
+        .rx_timeout_mul = TLK_UART_RX_TIMEOUT_MUL_1,
+    };
+
     uart.configure(&config);
+    uart.txConfigure({.port = TLK_GPIO_PORT_B, .pin = TLK_GPIO_PIN_3});
+    uart.rxConfigure({.port = TLK_GPIO_PORT_B, .pin = TLK_GPIO_PIN_2});
+    uart.rxAsyncSetMode(TLK_UART_MODE_IRQ);
 
     // Initialize BLE controller
     tlk_ble_controller_initial();
     tlk_ble_controller_hci_registerEventHandler(app_ble_controller_hci_send_data);
 
     tlk_core_interrupt_enable();
+
+    // Receive HCI command from UART
+    uart.rxAsync(hci_rx_buffer, HCI_BUFFER_SIZE, rx_handler);
+
     // Main loop
     while (1)
     {
-        // Receive HCI command from UART
-        enum tlk_uart_status receive_status =
-            uart.receiveBytes(hci_rx_buffer, HCI_BUFFER_SIZE, rx_handler);
-
-        if (receive_status == TLK_UART_OK && rx_count > 0)
+        if (rx_done)
         {
-            tlk_ble_controller_hci_handler(hci_rx_buffer, rx_count);
-            rx_count = 0;
+            rx_done = false;
+
+            if (rx_count > 0)
+            {
+                tlk_ble_controller_hci_handler(hci_rx_buffer, rx_count);
+            }
+
+            uart.rxAsync(hci_rx_buffer, HCI_BUFFER_SIZE, rx_handler);
         }
     }
 

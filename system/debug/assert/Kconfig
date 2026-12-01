@@ -1,0 +1,22 @@
+menuconfig TLK_DEBUG_ASSERT
+    bool "Enable debug assert"
+
+if TLK_DEBUG_ASSERT
+
+choice
+    prompt "Assert MCU action"
+    default TLK_DEBUG_ASSERT_MCU_MODE_REBOOT
+
+config TLK_DEBUG_ASSERT_MCU_MODE_REBOOT
+    bool "Reboot"
+
+config TLK_DEBUG_ASSERT_MCU_MODE_STALL
+    bool "Stall"
+
+config TLK_DEBUG_ASSERT_MCU_MODE_DEEP_SLEEP
+    bool "Deep Sleep"
+    depends on TLK_PM_DEEP_SLEEP
+
+endchoice
+
+endif # TLK_DEBUG_ASSERT

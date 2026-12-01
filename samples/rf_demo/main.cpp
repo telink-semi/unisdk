@@ -100,7 +100,7 @@ int main(void)
 
 void on_ping_sent(void)
 {
-    TLK_LOG_INFO(rf_demo, "");
+    TLK_LOG_INFO(rf_demo, " ");
     TLK_LOG_INFO(rf_demo, "[%u] Ping sent. Waiting for response.", GET_PDU(tx_packet)->payload[0]);
 }
 
@@ -112,6 +112,7 @@ void on_ping_received(void)
 void on_pong_sent(void)
 {
     TLK_LOG_INFO(rf_demo, "[%u] Pong sent.", GET_PDU(tx_packet)->payload[0]);
+    TLK_LOG_INFO(rf_demo, " ");
 
     GPIODriver led2(PINMUX_LED_2_PORT);
     led2.toggle(PINMUX_LED_2_PIN);
@@ -133,7 +134,8 @@ void on_pong_received(void)
         if (tx_payload[0] == rx_payload[0])
         {
             TLK_LOG_INFO(rf_demo, "[%u] Received!", rx_payload[0]);
-            TLK_LOG_INFO(rf_demo, "Time: %-4u us | RSSI: %i", ping, RfDriver::instance().rx_rssi);
+            TLK_LOG_INFO(
+                rf_demo, "Time: %-4" PRIu32 " us | RSSI: %d", ping, RfDriver::instance().rx_rssi);
 
             success_packets++;
         }
@@ -146,7 +148,8 @@ void on_pong_received(void)
         }
     }
 
-    TLK_LOG_INFO(rf_demo, "Count: %-6u | Success count: %u", sent_packets, success_packets);
+    TLK_LOG_INFO(
+        rf_demo, "Count: %-6" PRIu32 " | Success count: %" PRIu32, sent_packets, success_packets);
 
     GPIODriver led2(PINMUX_LED_2_PORT);
     led2.toggle(PINMUX_LED_2_PIN);

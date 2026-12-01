@@ -134,14 +134,9 @@ typedef enum
  */
 _tlk_always_inline_ static unsigned int tlk_core_interrupt_disable(void)
 {
-    unsigned int r = tlk_read_csr(NDS_MSTATUS) & TLK_FLD_MSTATUS_MIE;
-    if (r)
-    {
-        tlk_clear_csr(NDS_MSTATUS, TLK_FLD_MSTATUS_MIE); // global interrupts disable
-        tlk_fence_iorw; /* Hardware may change this value, fence IO ensures that software changes
-                           are valid. */
-    }
-    return r;
+    unsigned int r;
+    __asm__ volatile("csrrci %0, mstatus, %1" : "=r"(r) : "i"(TLK_FLD_MSTATUS_MIE) : "memory");
+    return r & TLK_FLD_MSTATUS_MIE;
 }
 
 /**
@@ -153,12 +148,7 @@ _tlk_always_inline_ static unsigned int tlk_core_interrupt_disable(void)
  */
 _tlk_always_inline_ static unsigned int tlk_core_interrupt_restore(unsigned int en)
 {
-    if (en)
-    {
-        tlk_set_csr(NDS_MSTATUS, en); // global interrupts enable
-        tlk_fence_iorw; /* Hardware may change this value, fence IO ensures that software changes
-                           are valid. */
-    }
+    __asm__ volatile("csrs mstatus, %0" ::"r"(en) : "memory");
     return 0;
 }
 

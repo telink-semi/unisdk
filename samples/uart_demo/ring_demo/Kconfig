@@ -1,0 +1,21 @@
+menu "UART ring sample configuration"
+
+config TLK_UART_RING_DEMO
+    def_bool y
+
+config TLK_UART_RING_DEMO_BUFFER_COUNT
+    int "Number of RX buffers"
+    default 4
+    range 1 16
+
+config TLK_UART_RING_DEMO_BUFFER_SIZE
+    int "RX buffer size"
+    default 32
+    range 1 1024
+
+config TLK_UART_RING_DEMO_QUEUE_SIZE
+    int "Queue size (messages)"
+    default 8
+    range 2 64
+
+endmenu

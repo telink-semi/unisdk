@@ -37,12 +37,12 @@ int main(void)
 {
     while (1)
     {
-        TLK_LOG_INFO(random_demo, "Random numbers:\n");
+        TLK_LOG_INFO(random_demo, "Random numbers:");
 
         for (uint8_t i = 0; i < CONFIG_TLK_RANDOM_DEMO_NUMBERS_COUNT; i++)
         {
             TLK_LOG_INFO(random_demo,
-                         "\t%u: %u\n",
+                         "\t%d: %" PRIu32,
                          (i + 1),
                          tlk_random() % (CONFIG_TLK_RANDOM_DEMO_MAX_NUMBER + 1));
         }

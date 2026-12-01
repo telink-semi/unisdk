@@ -144,7 +144,7 @@ include(${UNISDK_BASE}/core/api/zephyr.cmake)
 
 # BLE controller (independently-versioned subsystem)
 if(CONFIG_BT_TLX)
-    include(${UNISDK_BASE}/subsystem/ble/controller/zephyr.cmake)
+    include(${UNISDK_BASE}/modules/ble_controller/zephyr.cmake)
 endif()
 
 # Main SOC lib — linked LAST so the single-pass BFD linker can resolve

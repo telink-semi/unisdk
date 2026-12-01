@@ -34,9 +34,9 @@ void* _sbrk(ptrdiff_t incr)
     if ((uint32_t) (heap_end + incr) > CHIP_HEAP_BANK_END_ADDR)
     {
         TLK_LOG_ERROR(mem_log,
-                      "Dynamic memory out of range: requested: %d, available: %d",
+                      "Dynamic memory out of range: requested: %d, available: %" PRIu32,
                       incr,
-                      CHIP_HEAP_BANK_END_ADDR - (uint32_t) heap_end);
+                      (uint32_t) (CHIP_HEAP_BANK_END_ADDR - (uint32_t) heap_end));
         return (void*) -1;
     }
 

@@ -181,6 +181,13 @@ bool tlk_usb_is_wakeup_en(void);
 void tlk_usb_ctrl_ep_prepare(void);
 
 /**
+ * @brief Prepare the control endpoint to send a zero-length data packet.
+ *
+ * @return None.
+ */
+void tlk_usb_ctrl_ep_prepare_zlp(void);
+
+/**
  * @brief Reset the control endpoint data pointer.
  *
  * @return None.
@@ -257,6 +264,26 @@ void tlk_usb_set_eps_dis(enum tlk_usb_ep_en ep);
  * @return None.
  */
 void tlk_usb_ep_reset(unsigned int ep);
+
+/**
+ * @brief Stall a data endpoint.
+ *
+ * @param ep  Data endpoint index (EP0 is stalled via tlk_usb_ctrl_ep_write_ctrl()).
+ *
+ * @return None.
+ */
+void tlk_usb_ep_stall(enum tlk_usb_ep_idx ep);
+
+/**
+ * @brief Clear the stall of a data endpoint and reset its data toggle to DATA0.
+ *
+ * @note The endpoint is not re-armed; the next transfer has to do that.
+ *
+ * @param ep  Data endpoint index (EP0 is handled via tlk_usb_ctrl_ep_write_ctrl()).
+ *
+ * @return None.
+ */
+void tlk_usb_ep_clear_stall(enum tlk_usb_ep_idx ep);
 
 /**
  * @brief Get the pending endpoint interrupt status.

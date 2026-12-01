@@ -1,7 +1,9 @@
+#include "common/include/tlk_init.h"
+#include "common/include/tlk_utils.h"
+#include "include/tlk_mtimer.h"
+#include "properties/tlk_mtimer.h"
+#include "tlk_log.h"
 #include "tusb.h"
-
-#include "core/include/tlk_gpio.h"
-#include "core/include/tlk_sys.h"
 
 tusb_desc_device_t const desc_device = {
     .bLength         = sizeof(tusb_desc_device_t),
@@ -24,7 +26,8 @@ tusb_desc_device_t const desc_device = {
     .iProduct      = 0x02,
     .iSerialNumber = 0x03,
 
-    .bNumConfigurations = 0x01};
+    .bNumConfigurations = 0x01,
+};
 
 uint8_t const* tud_descriptor_device_cb(void)
 {
@@ -110,125 +113,57 @@ uint16_t const* tud_descriptor_string_cb(uint8_t index, uint16_t langid)
     return _desc_str;
 }
 
-#ifndef TLK_LOG_USB_DROP_IF_FULL
-#define TLK_LOG_USB_DROP_IF_FULL 0
-#endif
+//--------------------------------------------------------------------+
+// Logger backend implementation
+//--------------------------------------------------------------------+
 
-#ifndef TLK_LOG_USB_MAX_SPINS
-#define TLK_LOG_USB_MAX_SPINS 4
-#endif
+#define TLK_DEBUG_LOG_USB_TIMEOUT_US 100000
 
-/**
- * Print an already-formatted buffer over TinyUSB CDC.
- *
- * Returns number of bytes accepted into TinyUSB's CDC TX FIFO.
- *
- * Notes:
- * - Best called from task/thread context, not from hard ISR context.
- * - Requires tud_task() to be called regularly elsewhere in your main loop
- *   or USB task.
- * - Non-blocking by default: if the CDC TX FIFO is full, remaining bytes
- *   are dropped.
- */
-uint16_t tlk_debug_log_usb_print_buffer(const uint8_t* buf, uint16_t len)
+void tlk_debug_log_write(const char* buf, size_t len)
 {
-    if (buf == NULL || len == 0)
+    if (!tud_cdc_connected()) // mounted + DTR, i.e. a terminal is open
     {
-        return 0;
+        return;
     }
 
-    /*
-     * tud_mounted() means the USB device is configured by the host.
-     * tud_cdc_connected() means CDC DTR/RTS line state indicates an open
-     * terminal on many hosts. Depending on your use case, you may remove
-     * tud_cdc_connected() if you want to queue even before a terminal opens.
-     */
-    if (!tud_mounted())
+    uint64_t last_progress = tlk_mtimer_get_mtime();
+
+    while (len)
     {
-        return 0;
-    }
-
-    uint16_t total_written = 0;
-    uint8_t  spins         = 0;
-
-    while (total_written < len)
-    {
-        uint32_t avail = tud_cdc_write_available();
-
-        if (avail == 0)
-        {
-            /*
-             * Try to push whatever is already queued. This can free FIFO
-             * space once the USB endpoint transfer progresses.
-             */
-            tud_cdc_write_flush();
-
-#if TLK_LOG_USB_DROP_IF_FULL
-            break;
-#else
-            /*
-             * Bounded wait. Avoid an infinite loop if the host stops polling,
-             * the cable is unplugged, or CDC becomes disconnected.
-             */
-            if (++spins >= TLK_LOG_USB_MAX_SPINS)
-            {
-                break;
-            }
-
-            tud_task();
-
-            if (!tud_mounted() || !tud_cdc_connected())
-            {
-                break;
-            }
-
-            continue;
-#endif
-        }
-
-        uint32_t remaining = (uint32_t) (len - total_written);
-        uint32_t chunk     = (remaining < avail) ? remaining : avail;
-
-        uint32_t written = tud_cdc_write(buf + total_written, chunk);
-
-        if (written == 0)
-        {
-            tud_cdc_write_flush();
-
-#if TLK_LOG_USB_DROP_IF_FULL
-            break;
-#else
-            if (++spins >= TLK_LOG_USB_MAX_SPINS)
-            {
-                break;
-            }
-
-            tud_task();
-            continue;
-#endif
-        }
-
-        total_written += (uint16_t) written;
-        spins = 0;
-    }
-
-    if (total_written > 0)
-    {
+        uint32_t written = tud_cdc_write(buf, len); // takes what fits in the TX FIFO
         tud_cdc_write_flush();
+
+        if (written)
+        {
+            buf += written;
+            len -= written;
+            last_progress = tlk_mtimer_get_mtime();
+            continue;
+        }
+
+        if (!tud_cdc_connected() ||
+            tlk_mtimer_get_mtime() - last_progress > ((uint64_t) TLK_DEBUG_LOG_USB_TIMEOUT_US *
+                                                      UNISDK_MTIMER_CYCLES_PER_SECOND / 1000000))
+        {
+            break; // host is gone or stopped reading, the rest of the line is dropped
+        }
+
+        tud_task(); // TX FIFO is full: process the USB events, so the transfer completes
     }
 
-    return total_written;
+    tud_cdc_write_flush(); // flush in the loop does nothing while the previous transfer is busy
 }
 
-void tlk_debug_log_usb_cdc_init(void)
+void tlk_debug_log_usb_init(void)
 {
-    tud_init(BOARD_TUD_RHPORT);
+    tusb_init();
 }
 
-void tlk_debug_log_usb_run(void)
-{
-    tud_task();
-}
+TLK_REGISTER_PRE_INIT(tlk_debug_log_usb_init, TLK_INIT_LEVEL_APPLICATION, TLK_INIT_PRIORITY_HIGH)
+
+//--------------------------------------------------------------------+
+// TinyUSB Callbacks (Required to avoid linker errors in some setups)
+//--------------------------------------------------------------------+
 
 // Invoked when device is mounted (configured)
 void tud_mount_cb(void) {}

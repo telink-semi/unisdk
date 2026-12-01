@@ -41,7 +41,6 @@ typedef enum
 } user_request_t;
 
 static volatile user_request_t user_request = USER_REQUEST_NONE;
-static volatile uint8_t        tx_done      = 0;
 
 /* --- Helpers --- */
 static inline void user_request_set(user_request_t req)
@@ -49,18 +48,24 @@ static inline void user_request_set(user_request_t req)
     user_request = req;
 }
 
-void tx_handler(void)
+void uart_print(struct tlk_uart_device* dev, const char* text, uint32_t timeout_us)
 {
-    tx_done = 1;
-}
+    const uint8_t* buff = (const uint8_t*) text;
+    uint32_t       left = strlen(text);
 
-void uart_print(enum tlk_uart_module uart_num, const char* text, uint32_t timeout_us)
-{
-    tlk_uart_send_bytes(uart_num, (const uint8_t*) text, strlen(text), tx_handler, timeout_us);
-    while (!tx_done)
+    // tlk_uart_tx stops with TLK_UART_TX_INCOMPLETE if the TX FIFO got empty, so send the rest
+    while (left)
     {
+        struct tlk_uart_xfer_status tx_status = tlk_uart_tx(dev, buff, left, timeout_us);
+
+        if (tx_status.status != TLK_UART_TX_INCOMPLETE)
+        {
+            break;
+        }
+
+        buff += tx_status.count;
+        left -= tx_status.count;
     }
-    tx_done = 0;
 }
 /* --- Helpers --- */
 
@@ -75,18 +80,18 @@ void ecall_handler(void)
     switch (user_request)
     {
     case USER_REQUEST_SLEEP:
-        uart_print(TLK_UART0, "Ecall. Sleep request.\n", TLK_SEC_TO_US(1));
+        uart_print(&tlk_uart0, "Ecall. Sleep request.\n", TLK_SEC_TO_US(1));
         tlk_api_sleep(TLK_SEC_TO_MS(1));
 
         user_request = USER_REQUEST_NONE;
         break;
     default:
-        uart_print(TLK_UART0, "Ecall. No requests.\n", TLK_SEC_TO_US(1));
+        uart_print(&tlk_uart0, "Ecall. No requests.\n", TLK_SEC_TO_US(1));
         break;
     }
 
 #ifdef CONFIG_TLK_UMODE_DEMO_ENABLE_MMODE
-    uart_print(TLK_UART0, "Ecall. Turning on M-mode.\n", TLK_SEC_TO_US(1));
+    uart_print(&tlk_uart0, "Ecall. Turning on M-mode.\n", TLK_SEC_TO_US(1));
     tlk_core_enable_mmode();
 #endif
 }
@@ -95,7 +100,7 @@ void ecall_handler(void)
 /* --- User side --- */
 void user_task(void)
 {
-    uart_print(TLK_UART0, "User task.\n", TLK_SEC_TO_US(1));
+    uart_print(&tlk_uart0, "User task.\n", TLK_SEC_TO_US(1));
 
 #ifdef CONFIG_TLK_UMODE_DEMO_ENABLE_SLEEP
     user_request_set(USER_REQUEST_SLEEP);
@@ -134,12 +139,12 @@ int main(void)
      * is not set, ecall_handler never calls tlk_core_enable_mmode(), so execution
      * returns here still in U-mode and the read below traps.
      */
-    uart_print(TLK_UART0, "Main. Trying M-mode.\n", TLK_SEC_TO_US(1));
+    uart_print(&tlk_uart0, "Main. Trying M-mode.\n", TLK_SEC_TO_US(1));
 
     volatile uint32_t mstatus = tlk_read_csr(NDS_MSTATUS);
     (void) mstatus;
 
-    uart_print(TLK_UART0, "Main. M-mode OK.\n", TLK_SEC_TO_US(1));
+    uart_print(&tlk_uart0, "Main. M-mode OK.\n", TLK_SEC_TO_US(1));
 
     return 0;
 }

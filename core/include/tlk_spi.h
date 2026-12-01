@@ -52,6 +52,7 @@ enum tlk_spi_status
 {
     TLK_SPI_OK,
     TLK_SPI_TIMEOUT,
+    TLK_SPI_UNSUPPORTED,
 };
 
 struct tlk_spi_device;

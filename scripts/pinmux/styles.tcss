@@ -18,6 +18,7 @@ Screen {
             background: gray;
             width: 1fr;
             max-width: 13%;
+            height: 5; /* 3 label lines: pin, function, aliases */
 
             &:focus {
                 text-style: bold;

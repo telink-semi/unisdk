@@ -4,8 +4,8 @@ set(COMMON_SOURCES_PATH "common/src")
 target_sources(${TARGET_NAME} PRIVATE ${COMMON_SOURCES_PATH}/tlk_trap.c)
 
 # Common sources with condition
-add_sources_ifdef(CONFIG_TLK_CRITICAL_PRINT ${COMMON_SOURCES_PATH}/tlk_critical_print.c)
 add_sources_ifdef(CONFIG_TLK_DMA ${COMMON_SOURCES_PATH}/tlk_dma.c)
+add_sources_ifdef(CONFIG_TLK_GPIO ${COMMON_SOURCES_PATH}/tlk_gpio.c)
 add_sources_ifdef(CONFIG_TLK_I2C ${COMMON_SOURCES_PATH}/tlk_i2c.c)
 add_sources_ifdef(CONFIG_TLK_MTIMER ${COMMON_SOURCES_PATH}/tlk_mtimer.c)
 add_sources_ifdef(CONFIG_TLK_PLIC ${COMMON_SOURCES_PATH}/tlk_plic.c)

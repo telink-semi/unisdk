@@ -1,0 +1,162 @@
+menuconfig TLK_DEBUG_LOG_CONSOLE
+    bool "Enable console debug interface"
+    select TLK_MTIMER
+
+if TLK_DEBUG_LOG_CONSOLE
+
+# --------------------------------------------------------------------------
+# Main settings
+# --------------------------------------------------------------------------
+
+choice
+    prompt "Log interface"
+    default TLK_DEBUG_LOG_INTERFACE_NONE
+
+config TLK_DEBUG_LOG_INTERFACE_NONE
+    bool "None"
+
+config TLK_DEBUG_LOG_INTERFACE_UART
+    bool "UART"
+    select TLK_UART
+    select TLK_UART_TX_BLOCKING
+
+config TLK_DEBUG_LOG_INTERFACE_USB
+    bool "USB"
+    select TLK_USB
+    select TLK_TINY_USB
+    select TLK_USB_CLASS_CDC
+
+endchoice # Log interface
+
+
+choice
+    prompt "Log level"
+    default TLK_DEBUG_LOG_LEVEL_NONE
+
+config TLK_DEBUG_LOG_LEVEL_NONE
+    bool "None"
+
+config TLK_DEBUG_LOG_LEVEL_PANIC
+    bool "Panic"
+
+config TLK_DEBUG_LOG_LEVEL_ERROR
+    bool "Error"
+
+config TLK_DEBUG_LOG_LEVEL_WARN
+    bool "Warn"
+
+config TLK_DEBUG_LOG_LEVEL_INFO
+    bool "Info"
+
+config TLK_DEBUG_LOG_LEVEL_DEBUG
+    bool "Debug"
+
+endchoice # Log level
+
+config TLK_DEBUG_LOG_LEVEL
+    int
+    default 0 if TLK_DEBUG_LOG_LEVEL_NONE
+    default 1 if TLK_DEBUG_LOG_LEVEL_PANIC
+    default 2 if TLK_DEBUG_LOG_LEVEL_ERROR
+    default 3 if TLK_DEBUG_LOG_LEVEL_WARN
+    default 4 if TLK_DEBUG_LOG_LEVEL_INFO
+    default 5 if TLK_DEBUG_LOG_LEVEL_DEBUG
+
+
+choice
+    prompt "Log priority"
+    # default TLK_DEBUG_LOG_PRIO_QUEUED if TLK_OS
+    default TLK_DEBUG_LOG_PRIO_IMMEDIATE
+
+config TLK_DEBUG_LOG_PRIO_QUEUED
+    bool "Queued (ring buffer)"
+
+config TLK_DEBUG_LOG_PRIO_IMMEDIATE
+    bool "Immediate (blocking mode)"
+    depends on !TLK_DEBUG_LOG_INTERFACE_USB
+
+endchoice # Log priority
+
+# --------------------------------------------------------------------------
+# Inferface-dependent settings
+# --------------------------------------------------------------------------
+
+if TLK_DEBUG_LOG_INTERFACE_UART
+
+choice
+    prompt "Debug UART number"
+
+for i in range 0 ${uart.count}
+config TLK_DEBUG_LOG_UART{i}
+    bool "UART{i}"
+    select TLK_UART{i}
+    select TLK_UART{i}_AUTO_CONFIG
+    imply TLK_UART{i}_PM_DEVICE
+endfor
+
+endchoice # Debug UART number
+
+config TLK_DEBUG_UART
+    string
+for i in range 0 ${uart.count}
+    default "tlk_uart{i}" if TLK_DEBUG_LOG_UART{i}
+endfor
+
+endif # TLK_DEBUG_LOG_INTERFACE_UART
+
+# --------------------------------------------------------------------------
+# Additional settings
+# --------------------------------------------------------------------------
+
+# TODO
+# config TLK_DEBUG_LOG_CONSOLE_ENABLE_CTRL_CALLBACK
+#     bool "Enable ctrl command reception from host"
+
+config TLK_DEBUG_LOG_COLORING
+    bool "Enable log coloring"
+    default y
+    help
+        Enable ANSI color codes on the log level tag;
+        disable for receivers that don't support ANSI escapes
+
+config TLK_DEBUG_LOG_FROM_ISR
+    bool "Allow logs from ISR"
+    depends on TLK_PLIC
+    depends on TLK_DEBUG_LOG_PRIO_QUEUED
+
+config TLK_DEBUG_LOG_PANIC
+    bool "Enable panic logs"
+    default y
+    select TLK_UART_TX_PANIC
+    depends on TLK_DEBUG_LOG_INTERFACE_UART # TODO: may need to provide it for USB as well
+    help
+        Synchronous output for fatal paths (exceptions, OS hooks, asserts)
+
+config TLK_DEBUG_LOG_BUFFER_SIZE
+    int "Log buffer size"
+    default 256
+    range 32 4096
+
+config TLK_DEBUG_LOG_QUEUE_SIZE
+    int "Log queue size"
+    default 10
+    range 2 65535
+    depends on TLK_DEBUG_LOG_PRIO_QUEUED
+
+config TLK_DEBUG_LOG_FLUSH_PERIOD
+    int "Log flush period [ms]"
+    default 200
+    depends on TLK_DEBUG_LOG_PRIO_QUEUED && TLK_TASK_PLANNER_MODE_SCHEDULER
+
+
+endif # TLK_DEBUG_LOG_CONSOLE
+
+if !TLK_DEBUG_LOG_CONSOLE
+
+config TLK_DEBUG_LOG_LEVEL
+    int
+    default 0
+    help
+        Provide value for consistency in header
+
+endif

@@ -104,12 +104,12 @@ enum tlk_pm_sleep_status tlk_pm_sleep(enum tlk_pm_sleep_mode   mode,
         .ticks = (uint32_t) ((TLK_TICK_HF_RC_TICKS_FROM_US(us) <= UINT32_MAX)                      \
                                  ? TLK_TICK_HF_RC_TICKS_FROM_US(us)                                \
                                  : TLK_TICK_32K_TICKS_FROM_US(us)),                                \
-        .mode  = (TLK_TICK_HF_RC_TICKS_FROM_US(us) <= UINT32_MAX) ? PM_TICK_STIMER : PM_TICK_32K,  \
         .tick_base =                                                                               \
             (TLK_TICK_HF_RC_TICKS_FROM_US(us) <= UINT32_MAX)                                       \
                 ? UNISDK_STIMER_CLOCK                                                              \
                 : ((tlk_clock_32k_get_source() == TLK_CLOCK_32K_XTAL) ? UNISDK_CLOCK_32K_XTAL_FREQ \
                                                                       : UNISDK_CLOCK_32K_RC_FREQ), \
+        .mode = (TLK_TICK_HF_RC_TICKS_FROM_US(us) <= UINT32_MAX) ? PM_TICK_STIMER : PM_TICK_32K,   \
     })
 
 #define TLK_PM_SLEEP_MS_TICKS(ms)                                                                  \
@@ -117,12 +117,12 @@ enum tlk_pm_sleep_status tlk_pm_sleep(enum tlk_pm_sleep_mode   mode,
         .ticks = (uint32_t) ((TLK_TICK_HF_RC_TICKS_FROM_MS(ms) <= UINT32_MAX)                      \
                                  ? TLK_TICK_HF_RC_TICKS_FROM_MS(ms)                                \
                                  : TLK_TICK_32K_TICKS_FROM_MS(ms)),                                \
-        .mode  = (TLK_TICK_HF_RC_TICKS_FROM_MS(ms) <= UINT32_MAX) ? PM_TICK_STIMER : PM_TICK_32K,  \
         .tick_base =                                                                               \
             (TLK_TICK_HF_RC_TICKS_FROM_MS(ms) <= UINT32_MAX)                                       \
                 ? UNISDK_STIMER_CLOCK                                                              \
                 : ((tlk_clock_32k_get_source() == TLK_CLOCK_32K_XTAL) ? UNISDK_CLOCK_32K_XTAL_FREQ \
                                                                       : UNISDK_CLOCK_32K_RC_FREQ), \
+        .mode = (TLK_TICK_HF_RC_TICKS_FROM_MS(ms) <= UINT32_MAX) ? PM_TICK_STIMER : PM_TICK_32K,   \
     })
 
 #define TLK_PM_SLEEP_S_TICKS(s)                                                                    \
@@ -130,12 +130,12 @@ enum tlk_pm_sleep_status tlk_pm_sleep(enum tlk_pm_sleep_mode   mode,
         .ticks = (uint32_t) ((TLK_TICK_HF_RC_TICKS_FROM_S(s) <= UINT32_MAX)                        \
                                  ? TLK_TICK_HF_RC_TICKS_FROM_S(s)                                  \
                                  : TLK_TICK_32K_TICKS_FROM_S(s)),                                  \
-        .mode  = (TLK_TICK_HF_RC_TICKS_FROM_S(s) <= UINT32_MAX) ? PM_TICK_STIMER : PM_TICK_32K,    \
         .tick_base =                                                                               \
             (TLK_TICK_HF_RC_TICKS_FROM_S(s) <= UINT32_MAX)                                         \
                 ? UNISDK_STIMER_CLOCK                                                              \
                 : ((tlk_clock_32k_get_source() == TLK_CLOCK_32K_XTAL) ? UNISDK_CLOCK_32K_XTAL_FREQ \
                                                                       : UNISDK_CLOCK_32K_RC_FREQ), \
+        .mode = (TLK_TICK_HF_RC_TICKS_FROM_S(s) <= UINT32_MAX) ? PM_TICK_STIMER : PM_TICK_32K,     \
     })
 
 #define TLK_PM_SLEEP_US(mode, us) tlk_pm_sleep((mode), TLK_PM_SLEEP_US_TICKS(us))

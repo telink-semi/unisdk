@@ -36,7 +36,7 @@ flash_boot.ld
 ci_logs/
 
 # west-managed project checkouts (see west.yml)
-subsystem/ble/controller/
+modules/ble_controller/
 
 # Signing keys and signed images must never be committed -- release signing keys
 # live outside the repo, see samples/mcuboot_bootloader/README.md

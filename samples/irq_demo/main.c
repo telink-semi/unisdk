@@ -16,16 +16,10 @@
 #define TLK_SAMPLE_PLIC_SRC_HIGH    13
 
 static char             tlk_print_buffer[TLK_DEBUG_PRINT_BUFFER_SIZE];
-static volatile uint8_t tlk_tx_done      = 0;
 static volatile uint8_t tlk_log_depth    = 0;
 static const char*      tlk_log_indent[] = {"", "  ", "    ", "      ", "        "};
 
 /* --- Print Helpers --- */
-static void tlk_tx_handler(void)
-{
-    tlk_tx_done = 1;
-}
-
 void tlk_print(const char* __restrict format, ...)
 {
     va_list args;
@@ -33,14 +27,22 @@ void tlk_print(const char* __restrict format, ...)
     int size = vsnprintf(tlk_print_buffer, TLK_DEBUG_PRINT_BUFFER_SIZE, format, args);
     va_end(args);
 
-    if (size > 0)
+    const uint8_t* buff = (const uint8_t*) tlk_print_buffer;
+    uint32_t       left = (size > 0) ? TLK_MIN((uint32_t) size, sizeof(tlk_print_buffer) - 1) : 0;
+
+    // tlk_uart_tx stops with TLK_UART_TX_INCOMPLETE if the TX FIFO got empty, so send the rest
+    while (left)
     {
-        tlk_uart_send_bytes(
-            TLK_UART0, (uint8_t*) tlk_print_buffer, size, tlk_tx_handler, TLK_SEC_TO_US(5));
-        while (!tlk_tx_done)
+        struct tlk_uart_xfer_status tx_status =
+            tlk_uart_tx(&tlk_uart0, buff, left, TLK_SEC_TO_US(5));
+
+        if (tx_status.status != TLK_UART_TX_INCOMPLETE)
         {
+            break;
         }
-        tlk_tx_done = 0;
+
+        buff += tx_status.count;
+        left -= tx_status.count;
     }
 }
 

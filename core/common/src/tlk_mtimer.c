@@ -16,13 +16,13 @@ static void (*tlk_mtimer_callback)(void) = NULL;
 void tlk_mtimer_set_mtime(uint64_t time)
 {
     tlk_mtimer_reg.time_l = 0;
-    tlk_mtimer_reg.time_h = (unsigned int) (time >> 32);
-    tlk_mtimer_reg.time_l = (unsigned int) time;
+    tlk_mtimer_reg.time_h = (uint32_t) (time >> 32);
+    tlk_mtimer_reg.time_l = (uint32_t) time;
 }
 
 uint64_t tlk_mtimer_get_mtime(void)
 {
-    unsigned int mtime_l, mtime_h;
+    uint32_t mtime_l, mtime_h;
 
     do
     {
@@ -36,13 +36,13 @@ uint64_t tlk_mtimer_get_mtime(void)
 void tlk_mtimer_set_mtime_compare(uint64_t time)
 {
     tlk_mtimer_reg.compare_l = 0xffffffff;
-    tlk_mtimer_reg.compare_h = (unsigned int) (time >> 32);
-    tlk_mtimer_reg.compare_l = (unsigned int) time;
+    tlk_mtimer_reg.compare_h = (uint32_t) (time >> 32);
+    tlk_mtimer_reg.compare_l = (uint32_t) time;
 }
 
 uint64_t tlk_mtimer_get_mtime_compare(void)
 {
-    unsigned int mtimecmp_l, mtimecmp_h;
+    uint32_t mtimecmp_l, mtimecmp_h;
 
     mtimecmp_h = tlk_mtimer_reg.compare_h;
     mtimecmp_l = tlk_mtimer_reg.compare_l;
@@ -86,3 +86,55 @@ _tlk_attribute_ram_code_sec_ void tlk_mtimer_irq_handle(void)
 
 #endif
 /* ==== IRQ HELPERS ==== */
+
+/* ==== PM ==== */
+#if TLK_IS_ENABLED(CONFIG_TLK_PM)
+
+#include "common/include/tlk_init.h"
+#include "core/include/tlk_stimer.h"
+#include "properties/tlk_mtimer.h"
+#include "properties/tlk_stimer.h"
+
+/*
+ * The MTIMER is moved forward by the STIMER time elapsed since the save.
+ * The PM driver runs the hooks with irq disabled, so the save point doesn't affect the accuracy.
+ * It's the last save hook only so it keeps a compare value set by an earlier hook, and the
+ * first restore hook so the other ones already see the recovered time.
+ */
+static struct
+{
+    uint64_t mtime;
+    uint64_t mtimecmp;
+    uint32_t stimer_tick;
+} tlk_mtimer_pm_context;
+
+static void tlk_mtimer_pm_save(void)
+{
+    tlk_mtimer_pm_context.mtimecmp    = tlk_mtimer_get_mtime_compare();
+    tlk_mtimer_pm_context.stimer_tick = tlk_stimer_get_tick();
+    tlk_mtimer_pm_context.mtime       = tlk_mtimer_get_mtime();
+}
+
+static void tlk_mtimer_pm_restore(void)
+{
+    /* The sleep is limited to 7/8 of the 32-bit STIMER cycle, so the difference can't wrap */
+    uint32_t elapsed = tlk_stimer_get_tick() - tlk_mtimer_pm_context.stimer_tick;
+
+    tlk_mtimer_set_mtime(tlk_mtimer_pm_context.mtime +
+                         ((uint64_t) elapsed * UNISDK_MTIMER_CYCLES_PER_SECOND) /
+                             UNISDK_STIMER_CLOCK);
+    tlk_mtimer_set_mtime_compare(tlk_mtimer_pm_context.mtimecmp);
+}
+
+#if TLK_IS_ENABLED(CONFIG_TLK_PM_SUSPEND)
+TLK_REGISTER_BEFORE_SUSPEND(tlk_mtimer_pm_save, TLK_INIT_LEVEL_APPLICATION, TLK_INIT_PRIORITY_LOW)
+TLK_REGISTER_AFTER_SUSPEND(tlk_mtimer_pm_restore, TLK_INIT_LEVEL_SYSTEM, TLK_INIT_PRIORITY_LOW)
+#endif
+
+#if TLK_IS_ENABLED(CONFIG_TLK_PM_RAM_RETENTION_ENABLE)
+TLK_REGISTER_BEFORE_SLEEP(tlk_mtimer_pm_save, TLK_INIT_LEVEL_APPLICATION, TLK_INIT_PRIORITY_LOW)
+TLK_REGISTER_AFTER_SLEEP(tlk_mtimer_pm_restore, TLK_INIT_LEVEL_SYSTEM, TLK_INIT_PRIORITY_LOW)
+#endif
+
+#endif
+/* ==== PM ==== */

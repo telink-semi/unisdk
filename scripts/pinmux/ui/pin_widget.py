@@ -1,6 +1,7 @@
 from ..data.pin_data import PinData
 
 
+from rich.text import Text
 from textual.widgets import Button
 
 
@@ -30,10 +31,12 @@ class PinWidget(Button):
         self.pin.remove_observer(self.on_pin_changed)
 
     def update_label(self) -> None:
-        self.label = f"{self.pin.full_name}\n{self.pin.selected_function if self.pin.selected_function is not None else 'NONE'}"
+        function = self.pin.selected_function if self.pin.selected_function is not None else 'NONE'
+        aliases = f"({', '.join(self.pin.aliases)})" if self.pin.aliases else ""
+        self.label = Text(f"{self.pin.full_name}\n{function}\n{aliases}", no_wrap=True, overflow="ellipsis")
 
     def update_selection(self) -> None:
-        if self.pin.selected_function is None:
+        if self.pin.selected_function is None and not self.pin.aliases:
             self.remove_class("pin_selected")
         else:
             self.add_class("pin_selected")

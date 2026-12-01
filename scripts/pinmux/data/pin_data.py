@@ -1,5 +1,5 @@
 from scripts.pinmux.data.observable import Observable
-from scripts.pinmux.data.pinmux_name import PinName, PinmuxFunctionName, PortPinName
+from scripts.pinmux.data.pinmux_name import PinName, PinmuxAliasName, PinmuxFunctionName, PortPinName
 
 from typing import TYPE_CHECKING
 
@@ -14,6 +14,7 @@ class PinData(Observable):
     """
 
     has_conflict = False
+    aliases: tuple[PinmuxAliasName, ...]
 
     def __init__(self, port: "PortData", name: PinName, supported_functions: set[PinmuxFunctionName]) -> None:
         super().__init__()
@@ -21,6 +22,7 @@ class PinData(Observable):
         self.port = port
         self.supported_functions = supported_functions
         self.selected_function = None
+        self.aliases = ()
 
     @property
     def full_name(self) -> PortPinName:
@@ -54,3 +56,6 @@ class PinData(Observable):
 
         if new_function is not None:
             pinmux.pinmux[self.full_name] = new_function
+
+        pinmux.reconcile_aliases(self.port.context)
+        self.port.context.apply_aliases(pinmux)

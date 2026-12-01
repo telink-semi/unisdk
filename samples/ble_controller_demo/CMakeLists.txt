@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 cmake_minimum_required(VERSION 3.20.0)
-find_package(Telink REQUIRED HINTS $ENV{TELINK_BASE})
+find_package(Telink REQUIRED)
 project(BLE_Controller_Demo LANGUAGES C CXX)
 
 # Add source files

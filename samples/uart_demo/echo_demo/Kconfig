@@ -1,0 +1,74 @@
+menu "UART Sample configuration"
+
+choice
+    prompt "TX mode"
+    default TLK_UART_DEMO_TX_BLOCKING
+
+config TLK_UART_DEMO_TX_BLOCKING
+    bool "Blocking"
+    select TLK_UART_TX_BLOCKING
+
+config TLK_UART_DEMO_TX_IRQ
+    bool "Interrupt"
+    select TLK_PLIC
+    select TLK_UART_TX_IRQ
+
+config TLK_UART_DEMO_TX_DMA
+    bool "DMA"
+    select TLK_PLIC
+    select TLK_DMA
+    select TLK_UART_TX_DMA
+
+endchoice # TX mode
+
+
+choice
+    prompt "RX mode"
+    default TLK_UART_DEMO_RX_IRQ
+
+config TLK_UART_DEMO_RX_BLOCKING
+    bool "Blocking"
+    select TLK_UART_RX_BLOCKING
+
+config TLK_UART_DEMO_RX_IRQ
+    bool "Interrupt"
+    select TLK_PLIC
+    select TLK_UART_RX_IRQ
+
+config TLK_UART_DEMO_RX_DMA
+    bool "DMA"
+    select TLK_PLIC
+    select TLK_DMA
+    select TLK_DMA_IRQ
+    select TLK_UART_RX_DMA
+
+config TLK_UART_DEMO_RX_DMA_TAIL
+    bool "DMA with tail"
+    select TLK_PLIC
+    select TLK_DMA
+    select TLK_DMA_IRQ
+    select TLK_UART_RX_DMA
+
+endchoice # RX mode
+
+
+config TLK_UART_DEMO_RX_BUFFER_SIZE
+    int "RX buffer size"
+    default 32
+    range 4 1024 if TLK_UART_DEMO_RX_DMA
+    range 1 1024
+
+
+config TLK_UART_DEMO_SLEEP
+    bool "Demonstrate sleep"
+    select TLK_API_SLEEP
+    imply TLK_UART0_PM_DEVICE
+
+config TLK_UART_DEMO_PREVENT
+    bool "Demonstrate sleep prevention"
+    depends on !TLK_UART_DEMO_RX_BLOCKING
+    select TLK_PM
+    select TLK_PM_SUSPEND
+    select TLK_UART0_PREVENT_SLEEP
+
+endmenu

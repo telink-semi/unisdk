@@ -18,10 +18,7 @@ set(CHIP_GEN_SCRIPT ${TELINK_BASE}/scripts/generators/chip_config_gen.py)
 file(GLOB MCU_KCONFIG_CORES ${TELINK_BASE}/packages/*/Kconfig.core)
 if(NOT MCU_KCONFIG_CORES)
     message(FATAL_ERROR
-        "No MCU package installed in ${TELINK_BASE}/packages.\n"
-        "Install one, e.g.:\n"
-        "  python scripts/tlkpkg/registry_client.py install-mcu <CORE> --target-root ${TELINK_BASE}\n"
-        "or from the Component Registry in the Telink UniSDK VS Code extension.")
+        "No MCU package installed in ${TELINK_BASE}/packages.")
 endif()
 
 # Create a list of the parameters passed for the CMake configuration (SOC_SERIES, SOC, BOARD),
@@ -207,8 +204,8 @@ if(NOT IS_SDK_MODE)
     )
 
     set(SYSTEM_KCONFIG_SOURCES
-        "${TELINK_BASE}/system"
-        "${GENERATED_KCONFIG_BASE_DIR}/system"
+        "${TELINK_BASE}/system/debug/log"
+        "${GENERATED_KCONFIG_BASE_DIR}/system/debug/log"
     )
 
     add_kconfigs_to_parse(API_KCONFIG_SOURCES)
@@ -236,38 +233,47 @@ endif()
 
 
 # === Part 2: build.config functionality
-set(PRJ_CONF_FILE "${APPLICATION_SOURCE_DIR}/prj.conf")
-set(BUILD_CONFIG_PREREQUISITES "")
 
-if(NOT IS_SDK_MODE)
-    list(APPEND BUILD_CONFIG_PREREQUISITES parse_kconfig)
+# Config files (*.config style) applied in order over the Kconfig defaults to make the default build.config
+set(BUILD_CONFIG_INPUTS "")
+
+if(EXISTS ${APPLICATION_SOURCE_DIR}/prj.conf)
+    list(APPEND BUILD_CONFIG_INPUTS ${APPLICATION_SOURCE_DIR}/prj.conf)
 endif()
 
 
-# Custom target to parse prj.conf file
-if(NOT EXISTS ${BUILD_CONFIG_FILE} AND EXISTS ${PRJ_CONF_FILE})
-    message(STATUS "Using default sample configs from: ${PRJ_CONF_FILE}")
+# Custom target for generating the default build.config, exists only while build.config is missing
+if(NOT EXISTS ${BUILD_CONFIG_FILE})
+    message(STATUS "Default build.config inputs: ${BUILD_CONFIG_INPUTS}")
 
     add_custom_target(
-        _parse_prj_conf
+        generate_build_config
         COMMAND ${CMAKE_COMMAND} -E env
             KCONFIG_BINARY_DIR=${GENERATED_KCONFIG_BASE_DIR}
             KCONFIG_APPLICATION_DIR=${KCONFIG_APPLICATION_DIR}
             ${PYTHON_EXECUTABLE} -c
-            "import sys, kconfiglib; k=kconfiglib.Kconfig(r'${TELINK_BASE}/Kconfig.build'); k.load_config(sys.argv[1]); k.write_config(sys.argv[2])"
-            "${PRJ_CONF_FILE}"
+            "import sys, kconfiglib; k=kconfiglib.Kconfig(r'${TELINK_BASE}/Kconfig.build'); [k.load_config(f, replace=False) for f in sys.argv[2:]]; k.write_config(sys.argv[1])"
             "${BUILD_CONFIG_FILE}"
+            ${BUILD_CONFIG_INPUTS}
+        # build.config was missing at configure time, so CMake doesn't track it:
+        # touch the cache to reconfigure with it on the next build
+        COMMAND ${CMAKE_COMMAND} -E touch "${CMAKE_BINARY_DIR}/CMakeCache.txt"
         WORKING_DIRECTORY ${TELINK_BASE}
-        DEPENDS
-            ${TELINK_BASE}/Kconfig.build
         VERBATIM
+        COMMENT "Generating default build.config"
     )
 
-    list(APPEND BUILD_CONFIG_PREREQUISITES _parse_prj_conf)
+    # Kconfig.build sources the parsed Kconfig files
+    if(NOT IS_SDK_MODE)
+        add_dependencies(generate_build_config parse_kconfig)
+    endif()
 endif()
 
 
-# Custom target for generating build.config
+# Custom target for the default build.config (does nothing if build.config exists)
+add_custom_target(config_build_default)
+
+# Custom target for configuring build.config via menuconfig
 add_custom_target(
     config_build
     COMMAND ${CMAKE_COMMAND} -E env
@@ -288,37 +294,15 @@ add_custom_target(
 # `cmake --build` of this build directory: on Windows a nested ninja that has
 # to regenerate build.ninja fails ("failed recompaction: Permission denied")
 # because the outer ninja keeps .ninja_log open.
-add_dependencies(config_build ${BUILD_CONFIG_PREREQUISITES})
+foreach(build_config_target config_build_default config_build)
+    if(NOT IS_SDK_MODE)
+        add_dependencies(${build_config_target} parse_kconfig)
+    endif()
 
-
-# Non-interactive counterpart of config_build: (re)write build.config from
-# the application's prj.conf (or plain Kconfig defaults without one), no
-# menuconfig. Run by the Makefile's cmake/reconfigure targets whenever
-# build.config is missing, so a fresh or just-switched application builds
-# with its own prj.conf right away.
-set(BUILD_CONFIG_DEFAULT_INPUTS "")
-
-if(EXISTS ${PRJ_CONF_FILE})
-    set(BUILD_CONFIG_DEFAULT_INPUTS "${PRJ_CONF_FILE}")
-endif()
-
-add_custom_target(
-    config_build_default
-    COMMAND ${CMAKE_COMMAND} -E env
-        KCONFIG_BINARY_DIR=${GENERATED_KCONFIG_BASE_DIR}
-        KCONFIG_APPLICATION_DIR=${KCONFIG_APPLICATION_DIR}
-        ${PYTHON_EXECUTABLE} -c
-        "import sys, kconfiglib; k=kconfiglib.Kconfig(r'${TELINK_BASE}/Kconfig.build'); [k.load_config(f) for f in sys.argv[2:]]; k.write_config(sys.argv[1])"
-        "${BUILD_CONFIG_FILE}"
-        ${BUILD_CONFIG_DEFAULT_INPUTS}
-    WORKING_DIRECTORY ${TELINK_BASE}
-    VERBATIM
-    COMMENT "Generating build.config from the application's prj.conf"
-)
-
-if(NOT IS_SDK_MODE)
-    add_dependencies(config_build_default parse_kconfig)
-endif()
+    if(TARGET generate_build_config)
+        add_dependencies(${build_config_target} generate_build_config)
+    endif()
+endforeach()
 
 
 # Parse the build.config for Cmake variables
@@ -362,4 +346,5 @@ add_custom_target(
 # === Auto-generated file: autoconf.h ===
 
 
-list(APPEND FILES_TO_CLEAN ${CONFIG_FILES} ${AUTOCONF_H})
+# chip.config and build.config are the user's configuration: clean keeps them
+list(APPEND FILES_TO_CLEAN ${AUTOCONF_H})

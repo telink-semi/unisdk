@@ -1,4 +1,4 @@
-from scripts.pinmux.data.pinmux_error import ConflictedPinsError, UnassignedFunctionError
+from scripts.pinmux.data.pinmux_error import ConflictedPinsError, PinmuxError, UnassignedFunctionError
 from scripts.pinmux.data.pinmux_manager import PinmuxManager
 
 from .ui.pinmux_screen import PinmuxScreen
@@ -48,6 +48,10 @@ class PinmuxApp(App):
             self.notify(e.stringified_functions, 
                         title="Assign all necessary functions before saving:",
                         severity="error")
+            return False
+
+        except PinmuxError as e:
+            self.notify(str(e), title="Fix the pinmux before saving:", severity="error")
             return False
 
         else:

@@ -52,12 +52,29 @@ else()
     )
 endif()
 
-set(MCUBOOT_RECOVERY_H ${TELINK_BASE}/subsystem/mcuboot/include/tlk_mcuboot_recovery.h)
+# The boot mailbox size comes from the mcuboot module, so its header is only
+# needed when mcuboot is enabled, and it lives wherever the modules are taken
+# from (see modules/CMakeLists.txt).
+set(LINKER_IMACROS --imacros=${AUTOCONF_H} --imacros=${CHIP_H})
+set(LINKER_IMACROS_DEPS ${CHIP_H} ${AUTOCONF_H})
+if(CONFIG_TLK_MCUBOOT)
+    if(TLK_PROJECT_MODULES)
+        set(MCUBOOT_MODULE_DIR ${APPLICATION_SOURCE_DIR}/modules/mcuboot)
+    else()
+        set(MCUBOOT_MODULE_DIR ${TELINK_BASE}/modules/mcuboot)
+    endif()
+    set(MCUBOOT_RECOVERY_H ${MCUBOOT_MODULE_DIR}/include/tlk_mcuboot_recovery.h)
+    if(NOT EXISTS ${MCUBOOT_RECOVERY_H})
+        message(FATAL_ERROR "CONFIG_TLK_MCUBOOT is enabled but ${MCUBOOT_RECOVERY_H} is missing")
+    endif()
+    list(APPEND LINKER_IMACROS --imacros=${MCUBOOT_RECOVERY_H})
+    list(APPEND LINKER_IMACROS_DEPS ${MCUBOOT_RECOVERY_H})
+endif()
 
 add_custom_command(
     OUTPUT ${CMAKE_BINARY_DIR}/flash_boot.ld
-    COMMAND ${CMAKE_C_COMPILER} -E -P -x c --imacros=${AUTOCONF_H} --imacros=${CHIP_H} --imacros=${MCUBOOT_RECOVERY_H} ${TELINK_BASE}/core/common/startup/flash_boot.link -o ${CMAKE_BINARY_DIR}/flash_boot.ld
-    DEPENDS ${TELINK_BASE}/core/common/startup/flash_boot.link ${CHIP_H} ${AUTOCONF_H} ${MCUBOOT_RECOVERY_H}
+    COMMAND ${CMAKE_C_COMPILER} -E -P -x c ${LINKER_IMACROS} ${TELINK_BASE}/core/common/startup/flash_boot.link -o ${CMAKE_BINARY_DIR}/flash_boot.ld
+    DEPENDS ${TELINK_BASE}/core/common/startup/flash_boot.link ${LINKER_IMACROS_DEPS}
     COMMENT "Preprocessing linker script"
 )
 

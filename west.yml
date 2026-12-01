@@ -31,7 +31,7 @@ manifest:
     - name: ble_controller
       remote: telink
       repo-path: unisdk-ble_controller
-      path: unisdk/subsystem/ble/controller
+      path: unisdk/modules/ble_controller
       revision: 182c607d6199a456ddee337b849ad7a2d433481a
 
     - name: mcuboot

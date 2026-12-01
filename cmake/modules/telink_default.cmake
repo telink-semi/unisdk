@@ -63,14 +63,14 @@ endif()
 
 
 # Check if it is the first Cmake Configuration Time for the current Sample
-if(DEFINED PREVIOUS_SAMPLE_DIR AND "${PREVIOUS_SAMPLE_DIR}" STREQUAL "${KCONFIG_APPLICATION_DIR}")
+if(DEFINED PREVIOUS_SAMPLE_DIR AND "${PREVIOUS_SAMPLE_DIR}" STREQUAL "${APPLICATION_SOURCE_DIR}")
     set(FIRST_CONFIGURATION 0)
-    message(STATUS "First Cmake Configuration Time")
 else()
     set(FIRST_CONFIGURATION 1)
+    message(STATUS "First Cmake Configuration Time")
 endif()
 
-set(PREVIOUS_SAMPLE_DIR "${KCONFIG_APPLICATION_DIR}" CACHE INTERNAL "Sample dir from previous configure")
+set(PREVIOUS_SAMPLE_DIR "${APPLICATION_SOURCE_DIR}" CACHE INTERNAL "Sample dir from previous configure")
 
 
 # Directory for auto-generation
@@ -125,10 +125,8 @@ foreach(module IN LISTS telink_cmake_modules)
   endif()
 endforeach()
 
-if(NOT DEFINED TELINK_ROOT_INCLUDED)
-  # Include root directory CMakeLists.txt
-  add_subdirectory(${TELINK_BASE} ${CMAKE_BINARY_DIR}/telink)
-endif()
+# Include root directory CMakeLists.txt
+add_subdirectory(${TELINK_BASE} ${CMAKE_BINARY_DIR}/telink)
 
 
 # === Common utilities for all modules ===

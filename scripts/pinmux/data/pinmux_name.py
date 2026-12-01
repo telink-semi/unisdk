@@ -11,6 +11,11 @@ class PinmuxFunctionName(str):
     pass
 
 
+class PinmuxAliasName(str):
+    """Derive the str to type hint the pinmux alias name."""
+    pass
+
+
 class PortName(str):
     """Derive the str to type hint the port name consisting of a single upper-case character."""
     pass

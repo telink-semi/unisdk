@@ -22,7 +22,8 @@ set(PINMUX_H "${CMAKE_BINARY_DIR}/pinmux.h")
 # Inputs of the pinmux tool (see scripts/pinmux/data/pinmux_manager.py):
 # chip.config/build.config (CONFIG_FILES, from kconfig.cmake) decide the
 # target and which pin functions are needed, and the application's own
-# .pinmux files override the defaults. Only files that exist can be listed -
+# .pinmux files override the defaults. The SoC and board pinmux YAMLs define
+# the functions, aliases and defaults. Only files that exist can be listed -
 # CMake re-globs them on reconfigure. The build directory's .pinmux is left
 # out: the tool writes it itself.
 set(PINMUX_DEPENDS ${CONFIG_FILES})
@@ -31,6 +32,13 @@ foreach(project_pinmux ".pinmux" "${PINMUX_PREFIX}.pinmux")
         list(APPEND PINMUX_DEPENDS "${APPLICATION_SOURCE_DIR}/${project_pinmux}")
     endif()
 endforeach()
+
+file(GLOB pinmux_yamls "${TELINK_BASE}/packages/${CONFIG_TLK_CORE}/soc/${CONFIG_TLK_SOC_SERIES}/pinmux/*.yaml")
+if(${CONFIG_TLK_BOARD_IS_SELECTED})
+    file(GLOB board_pinmux_yamls "${TELINK_BASE}/packages/${CONFIG_TLK_CORE}/boards/${CONFIG_TLK_BOARD}/pinmux/*.yaml")
+    list(APPEND pinmux_yamls ${board_pinmux_yamls})
+endif()
+list(APPEND PINMUX_DEPENDS ${pinmux_yamls})
 
 
 # Remove existing .pinmux files only when the sample changes

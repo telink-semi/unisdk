@@ -13,27 +13,27 @@ TLK_LOG_CREATE(trap_log, "TRAP");
 /**
  * @brief The value of the mtval register when the exception is entered.
  */
-static volatile long tlk_exception_mtval;
+static volatile uint32_t tlk_exception_mtval;
 
 /**
  * @brief The value of the mepc register when the exception is entered.
  */
-static volatile long tlk_exception_mepc;
+static volatile uint32_t tlk_exception_mepc;
 
 /**
  * @brief The value of the mstatus register when the exception is entered.
  */
-static volatile long tlk_exception_mstatus;
+static volatile uint32_t tlk_exception_mstatus;
 
 /**
  * @brief The value of the mcause register when the exception is entered.
  */
-static volatile long tlk_exception_mcause;
+static volatile uint32_t tlk_exception_mcause;
 
 /**
  * @brief The value of the mdcause register when the exception is entered.
  */
-static volatile long tlk_exception_mdcause;
+static volatile uint32_t tlk_exception_mdcause;
 
 /**
  * @brief Pointer to the callback function in the case of ecall
@@ -63,12 +63,12 @@ __attribute__((weak)) _tlk_attribute_ram_code_sec_ void tlk_exception_handle(voi
     tlk_exception_mcause  = tlk_read_csr(NDS_MCAUSE);
     tlk_exception_mdcause = tlk_read_csr(NDS_MDCAUSE);
 
-    TLK_LOG_ERROR(trap_log, "\n\nUnhandled exception:\n\n");
-    TLK_LOG_ERROR(trap_log, "mtval  : %8x\n", tlk_exception_mtval);
-    TLK_LOG_ERROR(trap_log, "mepc   : %8x\n", tlk_exception_mepc);
-    TLK_LOG_ERROR(trap_log, "mstatus: %8x\n", tlk_exception_mstatus);
-    TLK_LOG_ERROR(trap_log, "mcause : %8x\n", tlk_exception_mcause);
-    TLK_LOG_ERROR(trap_log, "mdcause: %8x\n", tlk_exception_mdcause);
+    TLK_LOG_PANIC(trap_log, "Unhandled exception:");
+    TLK_LOG_PANIC(trap_log, "mtval  : %8" PRIx32, tlk_exception_mtval);
+    TLK_LOG_PANIC(trap_log, "mepc   : %8" PRIx32, tlk_exception_mepc);
+    TLK_LOG_PANIC(trap_log, "mstatus: %8" PRIx32, tlk_exception_mstatus);
+    TLK_LOG_PANIC(trap_log, "mcause : %8" PRIx32, tlk_exception_mcause);
+    TLK_LOG_PANIC(trap_log, "mdcause: %8" PRIx32, tlk_exception_mdcause);
 
     while (1)
     {

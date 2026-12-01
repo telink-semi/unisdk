@@ -181,6 +181,15 @@ void tlk_dma_chn_transfer_configure_ll(enum tlk_dma_chn chn, struct tlk_dma_ll_n
 void tlk_dma_chn_transfer_start(enum tlk_dma_chn chn);
 
 /**
+ * @brief Stop a DMA transfer.
+ *
+ * @param chn DMA channel.
+ *
+ * @return None.
+ */
+void tlk_dma_chn_transfer_stop(enum tlk_dma_chn chn);
+
+/**
  * @brief Abort an ongoing DMA transfer.
  *
  * @param chn  DMA channel to abort.

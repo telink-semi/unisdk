@@ -92,10 +92,6 @@ if(CONFIG_TLK_PM)
     zephyr_sources(${CORE_DRV}/tlk_pm.c)
 endif()
 
-zephyr_sources_ifdef(CONFIG_TLK_CRITICAL_PRINT
-    ${CORE_BASE}/${CORE_COMMON}/src/tlk_critical_print.c
-)
-
 # ============================================================================
 # 4. Dev mode — compile dev-only sources (mirroring core/CMakeLists.txt lines 31-50)
 # ============================================================================

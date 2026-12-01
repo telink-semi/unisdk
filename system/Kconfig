@@ -23,8 +23,8 @@ config ALLOW_DYNAMIC_MEMORY_ALLOCATION
 endmenu
 
 
-source "$(KCONFIG_BINARY_DIR)/system/Kconfig.debug"
-source "$(KCONFIG_BINARY_DIR)/system/Kconfig.task_planner"
+rsource "debug/Kconfig"
+rsource "task_planner/Kconfig.task_planner"
 rsource "storage/Kconfig.nv_storage"
 
 

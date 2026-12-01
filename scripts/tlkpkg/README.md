@@ -43,12 +43,13 @@ scripts/tlkpkg/
     component.py           tlkpkg.yaml - a component's source manifest
     versioning.py          semver / npm-style ranges
     installed.py           what's installed (records + source checkout), for compatibility checks
-    registry.py            install records (packages/<kind>/<name>.yaml)
+    registry.py            installed packages: manifest.yaml in each package's own dir
     project_deps.py        a project's tlkpkg-dependencies.yaml
     dependency.py          git dependency cloning
   sdk_version.py         the SDK's own version (also used by the firmware build)
   list_installed.py, new_project.py, add_makefile.py, list_samples.py,
   kconfig_web.py, pinmux_web.py, toolchain_manager.py   VS Code extension backends
+  check_project.py       (SRC only) whether the SRC can build a project created with an SDK
 ```
 
 ## Package layouts
@@ -101,22 +102,14 @@ What an mcu package leaves out:
 `manifest.yaml`:
 
 ```yaml
+kind: mcu
 package:
   name: B92
   version: 0.1.0                 # from packages/B92/tlkpkg.yaml
   vendor: Telink
   description: B92 core (TLSR922X, TLSR952X)
   sdk: ^0.3.0                    # compatible SDK versions (npm-style range)
-core:
-  name: B92
-soc_series:
-  - name: TLSR952X
-    socs:                        # from soc/<SERIES>/Kconfig.soc (informational)
-      - name: TLSR9528A
-        case: QFN88
-    boards:
-      - name: TLSR9528A_EVK
-        socs: [TLSR9528A]        # from boards/<BOARD>/Kconfig.board
+core: B92                        # installs to packages/B92/
 integrity: {...}                 # sha256 per installed file, checked by mcu_verify.py
 dependencies:                    # only when tlkpkg.yaml declares any
   some_module: "^1.0.0"
@@ -363,254 +356,31 @@ For mcu and module installs:
 The archive is extracted to a throwaway temp directory and discarded once
 installed.
 
-### Registry (bookkeeping)
+### Installed packages
 
-Every non-dry-run mcu/module install writes one record to
-`packages/<kind>/<name>.yaml` (`registry.py`) - the manifest (including
-`package.sdk`, `dependencies` and `integrity`) plus:
+An installed package is a directory with its `manifest.yaml` (`registry.py`):
+`packages/<CORE>/manifest.yaml` for an mcu package (in an SDK),
+`modules/<module_dir>/manifest.yaml` for a module (in an application). A
+directory without one isn't listed as a package. Install writes the archive's
+manifest there, plus:
 
 ```yaml
-kind: mcu
-source: https://host:8765/api/packages/B92/0.1.0/download   # what was installed from
-installed_at: '2026-08-17T00:02:00Z'
-installed_paths:                       # where its files landed, relative to target-root
-  - packages/B92
-  - packages/B92/soc/TLSR922X
-  - packages/B92/boards/TLSR9228A_EVK
-  - libraries/libtelink-unisdk-TLSR922X.a
-  - kconfig/TLSR922X
+installed:
+  source: https://host:8765/api/packages/B92/0.1.0/download   # what was installed from
+  at: '2026-08-17T00:02:00Z'
 ```
 
-These records - plus, in an SDK *source* checkout, the committed
-`tlkpkg.yaml` of each `packages/<CORE>` submodule and in-tree
-`modules/<m>` - are what `common.installed.installed_packages()` reads as
-"installed". `list_installed.py` reports them (with `mcu_verify.py` /
-`module_verify.py` results) for the VS Code extension. There's no
-`uninstall` command yet.
-
-## Publishing
-
-`registry_client.py` also packs and publishes packages to a running
-registry server (`tl_unisdk_registry_server/server.py`), rather than just
-installing from one - see that server's own
-[README](../../tl_unisdk_registry_server/README.md) for the auth model
-and endpoint list.
-
-There are three package kinds - `mcu`, `module` (a ported third-party
-library) and `sdk` - and one command per kind for each action:
-
-| Command | What it does |
-|---|---|
-| `search` | List the catalog, each package's SDK range and whether it's compatible with `--sdk-root` (default: this SDK) |
-| `install-mcu` / `install-module <name>` | Plan and install, dependencies included (`--version`, `--target-root`, `--sdk-root`, `--dry-run`, `--repair`, `--yes`, `--plan-json`, `--force`) - see "Installing from a registry"; `--file <archive>` installs a local archive instead |
-| `install-sdk <name>` | Download an sdk package into a new directory (`--version`, `--target-root`, `--dry-run`, `--repair`, `--file`) - no compatibility/dependency resolution |
-| `version <level> --mcu CORE / --module MODULE / --sdk` | Bump a component's `tlkpkg.yaml` or the SDK's `version.yaml`, commit and tag it |
-| `export-mcu` / `export-module` | Pack into `--path` (default `export/mcu/`, `export/module/`), one `<name>.tlkpkg` per core/module |
-| `export-mcu --git [URL]` / `export-module --git [URL]` / `export-sdk --git [URL]` | Instead of an archive, commit each package - its SDK form, never the SRC - into its package repo (`package_repo` in the `tlkpkg.yaml` - the SDK's at the SRC root - or `URL`, for one `--core`/`--module`), on top of the repo's default branch, tag it `v<version>` and push - see `common/git_export.py`. Refuses uncommitted, untracked or ignored files in the component (for the SDK, built from HEAD: only uncommitted changes), a target that is its own SRC remote, partial cores (`--soc-series`/`--skip`/`--toolchain`) and an existing tag (`--force` moves it); `--dry-run` only clones and compares |
-| `export-all` | `export-sdk`, `export-module` and `export-mcu` with their defaults, into `<--path>/<kind>/` (default `export/`; `--force`) |
-| `export-sdk` | Pack this source checkout as a clean SDK package, `<--path>/<--name>.tlkpkg` (default `export/sdk/unisdk.tlkpkg`), see `sdk/sdk_export.py` |
-| `publish-mcu` / `publish-module` / `publish-sdk` | Export (the same selection flags as `export-*`; `--name` for the sdk) or take `--path <file>.tlkpkg`, publish, and tag the release in this repo (`--bump`, `--no-git-tag`, `--force`) |
-
-`export-mcu`/`publish-mcu` cover **every** core under `packages/` by
-default - one `<CORE>.tlkpkg` per core, grouping every SoC series it backs.
-`--core` and/or `--soc-series` narrow that down, `--skip` leaves SoC series
-out (even ones given in `--soc-series`). Likewise `export-module`/`publish-module` cover every module
-under `modules/` that has a `tlkpkg.yaml`; `--module` narrows that down, `--skip`
-leaves modules out (even ones given in `--module`). Everything else (name,
-version, SDK range, git and registry dependencies) comes from
-`modules/<module>/tlkpkg.yaml`. An unknown name in any of these flags is an
-error, not silently ignored.
-Prebuilt libraries are built for both toolchains (`andes`, `zephyr`) by
-default; `--toolchain andes` builds only the named ones.
-
-**Versions** come from each component's `tlkpkg.yaml` (the SDK's
-`version.yaml`) - there is no auto-increment.
-
-`publish-<kind>` flags:
-
-| Flag | Meaning |
-|---|---|
-| `--core` `--soc-series` `--skip` `--toolchain` (mcu), `--module` `--skip` (module), `--name` (sdk) | What to export, as in `export-<kind>` |
-| `--path FILE` | Publish this built package (e.g. `export/mcu/B92.tlkpkg`) instead of exporting first - not a folder to search |
-| `--bump LEVEL` | Bump the version first: `major`, `minor`, `patch` or `X.Y.Z` (default: publish the version in the yaml; no prereleases for now) |
-| `--no-git-tag` | Don't tag the release (and don't commit a `--bump`) |
-| `--force` | Overwrite a version that's already on the server (and move an existing tag) |
-
-Without `--path` the package is exported into a temporary directory first,
-exactly as `export-<kind>` would. Before anything is changed, the version
-must be valid semver, not already published and not older than the
-registry's newest (unless `--force`). Then:
-
-1. `--bump`: rewrite the yaml's `version:` and commit it
-   (`chore(release): <name> v<version>`).
-2. Export and publish.
-3. Tag HEAD with the release tag (below) - publishing always tags, bumped or
-   not. That needs a clean tree under the component's directory and a tag
-   that doesn't exist on another commit yet (`--force` moves it).
-
-`--no-git-tag` skips the commit and the tag (and so the clean-tree check):
-a `--bump` only edits the file. With `--path`, the tag is made only when the
-package's version matches the yaml's.
-
-`version <major|minor|patch|X.Y.Z> --mcu CORE --module MODULE --sdk` does
-the bump on its own: rewrite, commit and tag (`--no-git-tag`: rewrite only).
-Push commits and tags yourself.
-
-Whether a package is restricted isn't set from the CLI: tick "Restricted"
-next to it on the server's `/admin` page (Packages tab).
-
-Tag names (`release.py`): `v<version>` for the SDK and for a component
-that is its own git repo (an mcu core submodule, or a module in its own
-repo); `<name>@<version>` for a component inside another repo (a module
-still in the SDK tree) - so a component tag can never be mistaken for an
-SDK release.
-
-Every version is checked (and every bump computed) before anything is
-written, packed or published, so a batch `publish-mcu` never stops halfway
-on a version error. The server enforces the same rules itself - HTTP 400
-for a non-semver version or a missing/invalid `package.sdk`, 409 for a
-version that isn't newer unless the publish passes `?force=true` - so they
-also hold for the VS Code extension's **Publish Package...**, which offers
-**Overwrite**/**Publish Anyway** on a 409.
-
-```bash
-# store the access token issued by the server admin (its /admin page) -
-# required to publish at all, and to download/reinstall a restricted package
-python scripts/tlkpkg/registry_client.py add-token <token>
-python scripts/tlkpkg/registry_client.py remove-token <token>   # must match what's stored
-
-# pack only (no publish)
-python scripts/tlkpkg/registry_client.py export-mcu --skip TL321X
-python scripts/tlkpkg/registry_client.py export-mcu --core B92 --skip TLSR922X --toolchain andes   # only the Andes prebuilt library
-python scripts/tlkpkg/registry_client.py export-module --skip mbedtls
-
-# export the SDK itself to a folder on this machine (+ optionally pack it)
-python scripts/tlkpkg/registry_client.py export-sdk --path /path/to/dist
-python scripts/tlkpkg/registry_client.py export-sdk --force
-
-# release: bump + commit + tag, like `npm version`
-python scripts/tlkpkg/registry_client.py version minor --mcu B92
-python scripts/tlkpkg/registry_client.py version 1.0.0 --module tinyUSB --no-git-tag
-python scripts/tlkpkg/registry_client.py version minor --sdk          # bumps version.yaml, commits, tags v<next>
-
-# export + publish + tag - at each yaml's version
-python scripts/tlkpkg/registry_client.py --server https://registry.example.com:8765 \
-    publish-mcu --skip TL321X TLSR922X
-python scripts/tlkpkg/registry_client.py --server https://registry.example.com:8765 \
-    publish-module --module tinyUSB --bump patch                 # bump + commit, export, publish, tag
-python scripts/tlkpkg/registry_client.py --server https://registry.example.com:8765 \
-    publish-sdk --bump minor
-python scripts/tlkpkg/registry_client.py --server https://registry.example.com:8765 \
-    publish-mcu --path export/mcu/B92.tlkpkg                     # an already exported package
-
-# overwrite an existing version (and move its tag)
-python scripts/tlkpkg/registry_client.py --server https://registry.example.com:8765 \
-    publish-mcu --core B92 --force
-```
-
-### Installing from a registry
-
-**Without a registry server.** `search`, `install-mcu`, `install-module` and
-`install-sdk` first check that `--server` answers. If it doesn't (none
-deployed, or it's down), they read the packages straight from GitHub
-instead (`git_registry.py`): the repos of `--git-org` (default
-`telink-semi`, env `TLKPKG_GIT_ORG`) named `unisdk` or `unisdk_<...>`,
-every `v<semver>` tag whose `manifest.yaml` is a package of that version
-(other repos and tags aren't packages and are skipped), installed from git
-like a version the server keeps in a package repo. Manifests are cached by
-commit in `~/.tlkpkg/git_index_cache.json`. Needs `git` and access to the
-repos; the GitHub API allows 60 unauthenticated requests an hour - set
-`GITHUB_TOKEN` to lift that. Nothing is restricted without a server, and
-publishing still needs one (or goes to git, see the VS Code extension).
-
-`install-mcu`/`install-module` resolve the whole install before touching
-anything (`resolver.py`) - like npm, but **flat**, closer to npm's
-`peerDependencies` than nested `node_modules`: an SDK (plus the project a
-module goes into) holds exactly one copy of each package, so every range
-naming a package must be satisfied by that one version, and a conflict
-fails the plan instead of installing duplicates.
-
-- The SDK checked against is `--sdk-root` for modules (default: the SDK
-  these scripts live in), and `--target-root` itself for mcu packages
-  (`--sdk-root`, if given, must equal it). The catalog is fetched with
-  `?sdk=<semver>`.
-- The requested package gets `--version` if given, else its newest
-  version satisfying every range on it (from packages being planned and
-  from installed packages depending on it), preferring SDK-compatible
-  versions, then "compatibility unknown" ones (with a warning).
-  Incompatible versions are refused unless `--force`. Prereleases are only
-  picked when requested explicitly or named by a range.
-- Each registry dependency not already satisfied by what's installed is
-  planned the same way - mcu packages into the SDK, modules into
-  `--target-root`. An mcu dependency can't be installed into an SDK
-  *source* checkout (those come from git submodules), and anything that
-  is part of the source checkout is never installed over.
-- Steps run dependencies first; each is an `install`, `upgrade`,
-  `downgrade`, `reinstall` (relative to what's already at that target) or
-  `keep`.
-
-The plan is printed first, and **confirmed** (`Proceed? [y/N]`) when it
-changes more than one package, upgrades/downgrades anything, or carries
-warnings - `--yes` skips the prompt, and without a terminal the command
-refuses instead of guessing. `--plan-json` prints the plan without
-installing - `{"ok": true, "sdk": {semver, display, source, root}, "root":
-{name, version}, "steps": [{name, kind, version, action,
-installed_version, target, required_by, compatible, reason}], "warnings":
-[...]}`, or `{"ok": false, "error": ...}` with exit code 1 - which is what
-the VS Code extension runs before asking for confirmation and re-running
-with `--yes`. `TLKPKG_TOKEN` in the environment overrides the stored
-token.
-
-```bash
-python scripts/tlkpkg/registry_client.py search --kind module
-python scripts/tlkpkg/registry_client.py install-module tinyusb --target-root ../my_app --plan-json
-python scripts/tlkpkg/registry_client.py install-module tinyusb --target-root ../my_app --yes
-python scripts/tlkpkg/registry_client.py install-mcu B92 --version 0.1.0 --target-root /path/to/export/unisdk
-```
-
-The token is stored in plain text at `~/.tlkpkg/credentials.json`
-(`TLKPKG_CONFIG_DIR` overrides the `~/.tlkpkg` directory, e.g. for CI). A
-server using its default self-signed TLS certificate needs `--insecure`
-on every `registry_client.py` call (skips certificate verification, not
-auth) unless you've pointed it at a real CA-issued cert.
-
-## Modules are different
-
-Modules - ported third-party libraries (`modules/tinyUSB`, `modules/mbedtls`) are
-packaged too, but only the **port**: the Telink-authored glue layer
-(`CMakeLists.txt`, config headers, wrapper `.c` files) under
-`modules/<name>`, excluding its git dependency checkouts (e.g.
-`modules/<name>/repo`) - the actual third-party source. Those are
-declared in `modules/<name>/tlkpkg.yaml`'s `dependencies:` as
-`{git, rev, path}` entries and recorded in the manifest rather than
-bundled (no west workspace involved). Samples a module keeps in its own
-directory ship with it like any other file.
-
-- **Export** (`modules/module_export.py`): `registry_client.py export-module --module tinyUSB`
-- **Install** (`modules/module_install.py`): `registry_client.py install-module tinyusb --target-root <app>`
-  (or `--file <pkg>.tlkpkg`)
-  - the target must be an application project: an SDK (`--sdk-root`, or any directory with a
-    `version.yaml`) is refused - the SDK's own `modules/` come from its source checkout only
-  - copies the port into `modules/<module_dir>/`
-  - registers nothing: the SDK discovers every directory under `modules/` (the SDK's own and
-    the application's) that has a `CMakeLists.txt`/`Kconfig`, and the module guards itself on
-    its own Kconfig symbol - see "Writing a module" below
-  - **fetches each git dependency automatically** - a partial `git clone` straight to the
-    pinned `rev`, landing at `modules/<module_dir>/<path>` (default `repo/`; skipped if that
-    directory already exists and is non-empty, so it never clobbers a checkout you already
-    have) - no west workspace or `west.yml` involved (see `dependency.clone_upstream()`)
-  - first refuses a package incompatible with the SDK the target builds against
-    (`--sdk-root`, default: the SDK these scripts live in), or whose registry dependencies
-    aren't installed in the SDK or the target - see "Install" above; `--force` overrides
-  - updates `tlkpkg-dependencies.yaml` at the target root (see "New project" below)
+An installed SDK keeps its own `manifest.yaml` at its root as well:
+`sdk/sdk_verify.py` reports the SDK dirty when a file it shipped was changed
+or removed, or that manifest is gone (the sidebar's SDK box shows it).
 
 `scripts/tlkpkg/registry_client.py install-module <name>` (and the VS Code
 extension, through it) plans the install and runs `modules/module_install.py`
 for `kind: module` packages -
 see [../../tl_unisdk_registry_server/README.md](../../tl_unisdk_registry_server/README.md).
 The archive's `manifest.yaml` carries the module's details under a
-top-level `module:` section; the install record lands at
-`packages/module/<name>.yaml`.
+top-level `module:` section (and `kind: module`); it stays in the installed
+module's directory, `modules/<module_dir>/manifest.yaml`.
 
 ### Writing a module
 
@@ -643,17 +413,17 @@ silently does nothing.
 ```bash
 python scripts/tlkpkg/new_project.py --name my_app --location G:\Telink --sdk-root .
 python scripts/tlkpkg/new_project.py --name my_app --location G:\Telink --sdk-root . --soc TL7218X --board TL7218X_EVK
-python scripts/tlkpkg/new_project.py --name my_uart_app --location G:\Telink --sdk-root . --from-sample uart_demo
+python scripts/tlkpkg/new_project.py --name my_uart_app --location G:\Telink --sdk-root . --from-sample uart_demo/echo_demo
 python scripts/tlkpkg/list_samples.py --sdk-root .
 ```
 
 Scaffolds `<location>/<name>/` as a standalone application project:
 
 - a minimal `CMakeLists.txt` + `main.c` using the same
-  `find_package(Telink) HINTS $ENV{TELINK_BASE}` pattern as
+  `find_package(Telink)` pattern as
   `samples/simple_demo`, so it builds against the SDK checkout without
   living inside it - or, with `--from-sample <id>` (an id from
-  `list_samples.py`, e.g. `uart_demo` or `i2c_demo/ds1307` for a grouped
+  `list_samples.py`, e.g. `gpio_demo` or `i2c_demo/ds1307` for a grouped
   sample), copies that sample's own `CMakeLists.txt`/sources/`Kconfig`/
   `README.md` into the project instead (`build/` and other VCS/cache
   clutter excluded - see `copy_sample()`), renaming the copy's
@@ -675,10 +445,10 @@ Scaffolds `<location>/<name>/` as a standalone application project:
   *inside this project*, with no `APP=<path>`/`BUILD_DIR=<path>` juggling
   needed (unlike driving the SDK's own top-level `Makefile` against
   something outside its tree - see "Install" above). It always builds `.`
-  into its own `build/`. `TELINK_BASE ?= <sdk_root>` bakes in the path
-  recorded at creation time as a default, but a `TELINK_BASE` already in
-  the environment (e.g. set by the VS Code extension's auto-activation)
-  wins over it. Also passes `-DPython3_EXECUTABLE=<TELINK_BASE>/.venv/...`
+  into its own `build/`. `SDK_DIR ?= <sdk_root>` is the only SDK
+  reference (passed to CMake as `CMAKE_PREFIX_PATH`); the VS Code extension
+  rewrites it when another SDK is selected. Also passes
+  `-DPython3_EXECUTABLE=<SDK_DIR>/.venv/...`
   explicitly when that venv exists, rather than relying on
   `cmake/modules/python.cmake`'s `VIRTUAL_ENV`-env-var-based discovery -
   which silently falls back to whatever `python`/`python3` is on `PATH`
@@ -752,7 +522,7 @@ one created before those existed, or by hand. Refuses to overwrite an
 existing `Makefile` unless `--force` is given; `settings.json` is always
 merged (safe to re-run regardless of `--force`). Verified for real against
 `app3`/`app4`/`app8` under `G:\Unisdk_external_tests\`: `make
-cmake`/`make build` run from inside any of them, with no `TELINK_BASE` set
+cmake`/`make build` run from inside any of them, with no environment set
 beforehand and no `cd` to the SDK, produce a working `Telink.elf`.
 
 The VS Code extension's **Telink UniSDK: Add Makefile to Project** command
@@ -764,13 +534,12 @@ drives this script.
 python scripts/tlkpkg/list_installed.py --sdk-root . --project-root ../sample_project
 ```
 
-Reads `packages/mcu/*.yaml` (an SDK's installed MCU packages) and each
-given project's `tlkpkg-dependencies.yaml` (its installed modules
-+ which SDK it targets), and prints it all as one JSON object - `--sdk-root`
-and each `--project-root` are both optional and repeatable. Each MCU
-entry's `series` field is the full `soc_series` -> `socs`/`boards` tree
-(normalized across old and new package schema shapes), not just the
-flattened name lists in `soc_series`/`boards`. MCU and module entries
+Reads the SDK's state (`sdk`: dirty or not, `sdk/sdk_verify.py`), its
+installed MCU packages (`packages/<CORE>/manifest.yaml`, with their SoC
+series from `packages/<CORE>/soc/`) and each given project's installed
+modules (`modules/<dir>/manifest.yaml`) and target SDK
+(`tlkpkg-dependencies.yaml`), and prints it all as one JSON object -
+`--sdk-root` and each `--project-root` are both optional and repeatable. MCU and module entries
 carry their `sdk` range; in a source checkout, each `packages/<CORE>`
 submodule is listed with its `tlkpkg.yaml` version (its `git describe`
 only when it has none). This is what backs the
@@ -801,19 +570,16 @@ configures or parses Kconfig itself:
 The same variables `cmake/modules/kconfig.cmake` passes to menuconfig in its
 `config_build` target. Around it the extension runs:
 
-- `make cmake` when the build directory has no cache yet (or, for a sample,
-  was configured for another one): it creates the default `chip.config` and
-  `build.config`, which CMake tracks from then on;
-- in an SRC only, `cmake --build <build> --target parse_kconfig` before the
-  Build Config tab - it re-parses Kconfig when the chip changed (an SDK
-  ships it parsed in `packages/<CORE>/kconfig/`);
-- `cmake --build <build> --target generate_autoconf` after every change: it
-  reconfigures, so `GENERATED_KCONFIG_BASE_DIR` in the cache follows a new
-  chip, and regenerates `autoconf.h`.
+- a configured build directory: a sample is configured by picking it in
+  the sidebar (`make cmake APP=samples/<name>`), an app gets `make cmake`;
+- `cmake --build <build> --target config_build_default` before the Build
+  Config tab - it reconfigures if the chip changed, parses Kconfig (SRC; an
+  SDK ships it parsed in `packages/<CORE>/kconfig/`) and creates a missing
+  `build.config`, otherwise does nothing;
+- saving only writes the config file; `autoconf.h` follows on the next build.
 
-`TELINK_BASE` is set in the environment of those `cmake --build` runs, so a
-reconfigure finds the SDK even if CMake has to drop the cache (a series that
-needs another compiler).
+The SDK path for a reconfigure comes from the cache (`CMAKE_PREFIX_PATH`,
+`TELINK_BASE`).
 
 One `kconfiglib` subtlety worth knowing if you extend this: a symbol
 belonging to an *optional* `choice` (like `packages/Kconfig.mcu`'s "Board") has
