@@ -2,11 +2,6 @@
 
 include_guard(GLOBAL)
 
-# Stale *.pinmux files from a previous application are removed by the
-# Makefile's APP_CHANGE_CLEAN when switching APP. They cannot be cleaned here:
-# switching the source directory requires clearing the CMake cache (an APP
-# switch through make clears it, and CMake's internal re-run clears it too),
-# so a source-dir comparison would never have both sides of the cache intact.
 include(extensions)
 include(python)
 
@@ -41,24 +36,10 @@ endif()
 list(APPEND PINMUX_DEPENDS ${pinmux_yamls})
 
 
-# Remove existing .pinmux files only when the sample changes
-if(FIRST_CONFIGURATION)
-    file(GLOB_RECURSE pinmux_files "${CMAKE_BINARY_DIR}/*.pinmux")
-
-    if(pinmux_files)
-        file(REMOVE ${pinmux_files})
-    endif()
-
-    if(EXISTS "${PINMUX_H}")
-        file(REMOVE "${PINMUX_H}")
-    endif()
-endif()
-
-
 # Create a custom target for generating .pinmux (replaces add_custom_command)
 add_custom_target(
     generate_dotpinmux
-    COMMAND ${PYTHON_EXECUTABLE} -m scripts.pinmux --project_dir=${APPLICATION_SOURCE_DIR} --build_dir=${CMAKE_BINARY_DIR}
+    COMMAND ${PYTHON_EXECUTABLE} -m scripts.pinmux --project_dir=${APPLICATION_SOURCE_DIR} --build_dir=${CMAKE_BINARY_DIR} --chip_config=${CHIP_CONFIG_FILE} --build_config=${CPU_BUILD_CONFIG_FILE}
     WORKING_DIRECTORY ${TELINK_BASE}
     VERBATIM
     DEPENDS ${PINMUX_DEPENDS}
@@ -69,7 +50,7 @@ add_custom_target(
 # Update .pinmux if needed
 add_custom_target(
     update_dotpinmux
-    COMMAND ${PYTHON_EXECUTABLE} -m scripts.pinmux --project_dir=${APPLICATION_SOURCE_DIR} --build_dir=${CMAKE_BINARY_DIR} --try-skip-ui
+    COMMAND ${PYTHON_EXECUTABLE} -m scripts.pinmux --project_dir=${APPLICATION_SOURCE_DIR} --build_dir=${CMAKE_BINARY_DIR} --chip_config=${CHIP_CONFIG_FILE} --build_config=${CPU_BUILD_CONFIG_FILE} --try-skip-ui
     WORKING_DIRECTORY ${TELINK_BASE}
     VERBATIM
     DEPENDS ${PINMUX_DEPENDS}
@@ -85,7 +66,7 @@ add_custom_target(
 # of a generic "missing header" failure.
 add_custom_command(
     OUTPUT ${PINMUX_H}
-    COMMAND ${PYTHON_EXECUTABLE} -m scripts.pinmux --project_dir=${APPLICATION_SOURCE_DIR} --build_dir=${CMAKE_BINARY_DIR} --no-ui
+    COMMAND ${PYTHON_EXECUTABLE} -m scripts.pinmux --project_dir=${APPLICATION_SOURCE_DIR} --build_dir=${CMAKE_BINARY_DIR} --chip_config=${CHIP_CONFIG_FILE} --build_config=${CPU_BUILD_CONFIG_FILE} --no-ui
     WORKING_DIRECTORY ${TELINK_BASE}
     VERBATIM
     DEPENDS ${PINMUX_DEPENDS}
@@ -100,5 +81,3 @@ add_custom_target(
 
 # Custom target for automatically pinmux header check
 add_custom_target(check_pinmux DEPENDS ${PINMUX_H})
-
-list(APPEND FILES_TO_CLEAN ${PINMUX_H})

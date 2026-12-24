@@ -2,6 +2,8 @@ menu "GPIO Sample configuration"
 
 config TLK_GPIO_DEMO_INTERRUPT
     bool "GPIO demo with interrupt"
+    # Of the core's own PLIC, or of the master core's (the TL322X N22): each core has only one of them
     select TLK_PLIC
+    select TLK_GPIO_REMOTE_IRQ
 
 endmenu

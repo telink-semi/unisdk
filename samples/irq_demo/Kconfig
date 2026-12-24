@@ -2,10 +2,10 @@ menu "IRQ Sample configuration"
 
 choice TLK_IRQ_DEMO_IRQ_BASE
     prompt "Interrupt nesting base"
-    default TLK_IRQ_DEMO_IRQ_BASE_PLIC_SW
+    default TLK_IRQ_DEMO_IRQ_BASE_SWI
 
-config TLK_IRQ_DEMO_IRQ_BASE_PLIC_SW
-    bool "PLIC_SW (MSI)"
+config TLK_IRQ_DEMO_IRQ_BASE_SWI
+    bool "SWI (MSI)"
 
 config TLK_IRQ_DEMO_IRQ_BASE_MTIMER
     bool "MTIMER (MTI)"

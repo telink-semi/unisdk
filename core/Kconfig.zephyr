@@ -323,22 +323,22 @@ config TLK_PLIC_VECTOR_MODE
 endif # TLK_PLIC
 
 # =============================================================================
-# PLIC SW (software interrupt)
+# SWI (software interrupt)
 # =============================================================================
 
-config TLK_PLIC_SW
-    bool "PLIC software interrupt driver"
+config TLK_SWI
+    bool "Software interrupt driver"
     help
-        Enable the UniSDK PLIC software interrupt driver.
+        Enable the UniSDK software interrupt driver.
 
-if TLK_PLIC_SW
+if TLK_SWI
 
-config TLK_PLIC_SW_ENABLE_NESTING
-    bool "PLIC SW interrupt nesting"
+config TLK_SWI_ENABLE_NESTING
+    bool "Software interrupt nesting"
     help
         Enable nested interrupt handling for software interrupts.
 
-endif # TLK_PLIC_SW
+endif # TLK_SWI
 
 # =============================================================================
 # Debug interfaces

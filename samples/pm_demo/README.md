@@ -45,7 +45,7 @@ The application runs an infinite loop that:
 ### GPIO Wakeup (optional)
 When `CONFIG_TLK_PM_DEMO_ENABLE_GPIO_INPUT` is enabled:
 
-- GPIO C4 is configured as:
+- The KEY_0 pin (`PINMUX_KEY_0`) is configured as:
   - wake-up source
   - input with pull-down
 - The wake-up level is **HIGH**
@@ -54,6 +54,11 @@ When `CONFIG_TLK_PM_DEMO_ENABLE_GPIO_INPUT` is enabled:
   - without GPIO wake it may enter **deep sleep**
 
 > Note: when GPIO wakeup is enabled, deep sleep is not entered; the system uses suspend mode instead.
+
+> Board setup: the key matrix must stay powered during the sleep. It can't be fed from a GPIO
+> output: the pad voltage isn't stable during the sleep (and the pin would leak current), so a key
+> press may not wake the chip. Connect KEY_2 (KEY3 on the board markup) to VBAT on the back side of
+> the board. The build prints a reminder (`#pragma message`) when this option is enabled.
 
 ### LED Handling (optional)
 When `CONFIG_TLK_PM_DEMO_ENABLE_LED_BEFORE_SLEEP` is enabled:
@@ -73,7 +78,7 @@ Enables LED demonstration:
 
 `CONFIG_TLK_PM_DEMO_ENABLE_GPIO_INPUT`  
 Enables GPIO wake-up demonstration:
-- GPIO C4 configured as wake-up source
+- The KEY_0 pin configured as wake-up source
 - Triggers resume from suspend on HIGH level
 
 `CONFIG_TLK_PM_DEMO_DISABLE_LED_BEFORE_SLEEP`  

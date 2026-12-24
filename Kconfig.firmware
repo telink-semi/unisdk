@@ -1,0 +1,11 @@
+# Next Kconfig folders have to be parsed.
+# In multicore case, the following configurations represent software settings for a single core,
+# therefore, the prefixes for all these configurations must be changed for the slave cores.
+# Since a single software configuration menu (`build.config`) will contain settings for multiple cores simultaneously,
+# each core requires its own unique prefix for these configurations.
+
+osource "$(KCONFIG_APPLICATION_DIR)/Kconfig"
+source "$(KCONFIG_BINARY_DIR)/core/api/Kconfig"
+source "$(KCONFIG_BINARY_DIR)/core/configs/Kconfig"
+osource "$(KCONFIG_MODULES_DIR)/Kconfig"
+source "$(KCONFIG_BINARY_DIR)/system/Kconfig"

@@ -23,6 +23,7 @@ void tlk_storage_add_device(struct tlk_storage_device* dev)
 {
     if (!tlk_storage_is_exist_device(dev))
     {
+        TLK_OSAL_PRIV_MUTEX_ASSIGN(dev->mutex);
         tlk_dlist_append(&storage_device, &dev->node);
     }
 }

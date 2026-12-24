@@ -1,4 +1,4 @@
-# SDK body: added by telink_default.cmake (via find_package(Telink)) from an
+# SDK body: added by cmake/modules/application.cmake (via find_package(Telink)) from an
 # application's CMakeLists.txt. Not a standalone project - configure a sample.
 
 # find_package(Telink) runs before the application's project(): the toolchain
@@ -6,7 +6,14 @@
 project(${TARGET_NAME} LANGUAGES ASM C CXX)
 
 # Include the sources
-list(APPEND SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/core/common/startup/cstartup_flash.S")
+# Startup file: the core's own (packages/<CORE>/startup/cstartup_flash.S, shared by all its SoC
+# series and CPU cores), otherwise the common one
+set(TLK_CORE_STARTUP_FILE "${CMAKE_CURRENT_SOURCE_DIR}/packages/${CONFIG_TLK_CORE}/startup/cstartup_flash.S")
+if(EXISTS "${TLK_CORE_STARTUP_FILE}")
+    list(APPEND SOURCES "${TLK_CORE_STARTUP_FILE}")
+else()
+    list(APPEND SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/core/common/startup/cstartup_flash.S")
+endif()
 
 if (CONFIG_TLK_PM_RAM_RETENTION_ENABLE)
     list(APPEND SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/core/common/startup/tl_context.S")
@@ -50,33 +57,34 @@ target_include_directories(${TARGET_NAME} PRIVATE .)
 add_dependencies(${TARGET_NAME} generate_autoconf)
 add_dependencies(${TARGET_NAME} check_pinmux)
 
-# Add standard include paths
-# During development: manually written headers are located here (alongside .yaml files)
-# In the exported SDK: all generated headers are copied here, so these paths are sufficient
+# Include paths, searched in this order (<generated> is build/generated/<SERIES>):
+#   1. ./core                                  - the SDK's own headers (include/, api/include/, multicore/include/)
+#   2. <generated>/<CPU>                       - dev mode: headers from the CPU core's own YAML (yaml_helper.cmake)
+#   3. <generated>                             - dev mode: headers from the YAML shared by the series' cores
+#   4. packages/<CORE>/soc/<SERIES>/<CPU>      - hand-written headers of the CPU core; in the SDK also 2, exported
+#   5. packages/<CORE>/soc/<SERIES>            - hand-written headers of the series; in the SDK also 3, exported
+# Of two headers of the same name the generated one wins over a hand-written one, the CPU core's one over the series'.
 target_include_directories(${TARGET_NAME} PRIVATE ./core)                                            # Path to root headers (e.g. api/include/*.h)
-target_include_directories(${TARGET_NAME} PRIVATE ./packages/${CONFIG_TLK_CORE})                 # Path to core header files from YAML files
-target_include_directories(${TARGET_NAME} PRIVATE ./packages/${CONFIG_TLK_CORE}/soc/${CONFIG_TLK_SOC_SERIES}) # Path to soc series header files from YAML files
-target_include_directories(${TARGET_NAME} PRIVATE ./boards/${CONFIG_TLK_BOARD})   # Path to boards header files from YAML files
 
-# Development mode only: include the temporary directory with headers generated from .yaml files
 if(NOT IS_SDK_MODE)
     add_dependencies(${TARGET_NAME} generate_headers)
 
-    target_include_directories(${TARGET_NAME} PRIVATE ${GENERATED_HEADERS_BASE_DIR}/packages/${CONFIG_TLK_CORE})      # Path to generated core header files from YAML files
-    target_include_directories(${TARGET_NAME} PRIVATE ${GENERATED_HEADERS_BASE_DIR}/packages/${CONFIG_TLK_CORE}/soc/${CONFIG_TLK_SOC_SERIES}) # Path to generated soc series header files from YAML files
-    target_include_directories(${TARGET_NAME} PRIVATE ${GENERATED_HEADERS_BASE_DIR}/boards/${CONFIG_TLK_BOARD})   # Path to generated boards header files from YAML files
-
+    target_include_directories(${TARGET_NAME} PRIVATE ${GENERATED_SERIES_DIR}/${CONFIG_TLK_CPU}) # Path to generated soc series CPU core header files from YAML files
+    target_include_directories(${TARGET_NAME} PRIVATE ${GENERATED_SERIES_DIR}) # Path to generated soc series header files from YAML files
 endif()
+
+target_include_directories(${TARGET_NAME} PRIVATE ./packages/${CONFIG_TLK_CORE}/soc/${CONFIG_TLK_SOC_SERIES}/${CONFIG_TLK_CPU}) # Path to soc series CPU core header files
+target_include_directories(${TARGET_NAME} PRIVATE ./packages/${CONFIG_TLK_CORE}/soc/${CONFIG_TLK_SOC_SERIES}) # Path to soc series header files
 
 
 # Library target settings
 
-# Base name for all SOC libraries. Must follow the pattern "telink-unisdk-<SOC_SERIES>":
+# Base name for all SOC libraries. Must follow the pattern "telink-unisdk-<SOC_SERIES>-<CPU>":
 # scripts/tlkpkg/mcu/mcu_export.py collects them by it.
 if(CONFIG_TLK_TOOLCHAIN_TYPE STREQUAL "zephyr")
-    set(TARGET_SOC_LIBRARY "telink-unisdk-${CONFIG_TLK_SOC_SERIES}-zephyr")
+    set(TARGET_SOC_LIBRARY "telink-unisdk-${CONFIG_TLK_SOC_SERIES}-${CONFIG_TLK_CPU}-zephyr")
 else()
-    set(TARGET_SOC_LIBRARY "telink-unisdk-${CONFIG_TLK_SOC_SERIES}")
+    set(TARGET_SOC_LIBRARY "telink-unisdk-${CONFIG_TLK_SOC_SERIES}-${CONFIG_TLK_CPU}")
 endif()
 
 
@@ -94,13 +102,12 @@ if(NOT IS_SDK_MODE)
     telink_libraries_include_directories(PRIVATE .)
     telink_libraries_include_directories(PRIVATE ./core)                                            # Path to root headers (e.g. api/include/*.h)
 
-    telink_libraries_include_directories(PRIVATE ./packages/${CONFIG_TLK_CORE})                 # Path to core header files from YAML files
-    telink_libraries_include_directories(PRIVATE ./packages/${CONFIG_TLK_CORE}/soc/${CONFIG_TLK_SOC_SERIES}) # Path to soc series header files from YAML files
-    telink_libraries_include_directories(PRIVATE ./boards/${CONFIG_TLK_BOARD})   # Path to boards header files from YAML files
+    # The same order as the target's
+    telink_libraries_include_directories(PRIVATE ${GENERATED_SERIES_DIR}/${CONFIG_TLK_CPU}) # Path to generated soc series CPU core header files from YAML files
+    telink_libraries_include_directories(PRIVATE ${GENERATED_SERIES_DIR}) # Path to generated soc series header files from YAML files
 
-    telink_libraries_include_directories(PRIVATE ${GENERATED_HEADERS_BASE_DIR}/packages/${CONFIG_TLK_CORE})      # Path to generated core header files from YAML files
-    telink_libraries_include_directories(PRIVATE ${GENERATED_HEADERS_BASE_DIR}/packages/${CONFIG_TLK_CORE}/soc/${CONFIG_TLK_SOC_SERIES}) # Path to generated soc series header files from YAML files
-    telink_libraries_include_directories(PRIVATE ${GENERATED_HEADERS_BASE_DIR}/boards/${CONFIG_TLK_BOARD})   # Path to generated boards header files from YAML files
+    telink_libraries_include_directories(PRIVATE ./packages/${CONFIG_TLK_CORE}/soc/${CONFIG_TLK_SOC_SERIES}/${CONFIG_TLK_CPU}) # Path to soc series CPU core header files
+    telink_libraries_include_directories(PRIVATE ./packages/${CONFIG_TLK_CORE}/soc/${CONFIG_TLK_SOC_SERIES}) # Path to soc series header files
 endif()
 
 add_subdirectory(common)
@@ -116,7 +123,3 @@ target_link_libraries(${TARGET_NAME} PRIVATE "-Wl,--end-group")
 
 # Collect the sources from all registered SOC libraries
 telink_declare_libraries_target(${TARGET_SOC_LIBRARY})
-
-if(NOT IS_SDK_MODE)
-    add_dependencies(build_soc_libraries generate_autoconf) # TODO: FIX and review libs functionality !!!
-endif()

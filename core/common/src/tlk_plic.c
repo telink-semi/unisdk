@@ -4,7 +4,7 @@
 
 /* ==== MACROS ==== */
 #define TLK_PLIC_MIE_MASK                                                                          \
-    ((TLK_IS_ENABLED(CONFIG_TLK_PLIC_NEST_PLIC_SW) ? TLK_FLD_MIE_MSIE : 0) |                       \
+    ((TLK_IS_ENABLED(CONFIG_TLK_PLIC_NEST_SWI) ? TLK_FLD_MIE_MSIE : 0) |                           \
      (TLK_IS_ENABLED(CONFIG_TLK_PLIC_NEST_MTIMER) ? TLK_FLD_MIE_MTIE : 0) |                        \
      (TLK_IS_ENABLED(CONFIG_TLK_PLIC_NEST_PLIC) ? TLK_FLD_MIE_MEIE : 0))
 /* ==== MACROS ==== */
@@ -47,6 +47,11 @@ _tlk_attribute_ram_code_sec_ void tlk_plic_interrupt_disable(uint32_t src)
 {
     (src < 32) ? (tlk_plic_reg.irq_en_l &= (~TLK_BIT(src % 32)))
                : (tlk_plic_reg.irq_en_h &= (~TLK_BIT(src % 32)));
+}
+
+_tlk_attribute_ram_code_sec_ bool tlk_plic_interrupt_is_enabled(uint32_t src)
+{
+    return ((src < 32) ? tlk_plic_reg.irq_en_l : tlk_plic_reg.irq_en_h) & TLK_BIT(src % 32);
 }
 
 _tlk_attribute_ram_code_sec_ void tlk_plic_set_priority(uint32_t              src,
@@ -165,7 +170,7 @@ _tlk_attribute_ram_code_sec_ bool tlk_plic_is_in_isr(void)
 
 /* ==== IRQ HELPERS ==== */
 #if TLK_IS_ENABLED(CONFIG_TLK_PLIC_VECTOR_MODE)
-_tlk_attribute_ram_code_sec_ _tlk_always_inline_ void tlk_plic_isr(tlk_func_isr_t func,
+_tlk_attribute_ram_code_sec_ _tlk_always_inline_ void tlk_plic_isr(tlk_isr_func_t func,
                                                                    uint32_t       src)
 {
     /**
@@ -210,7 +215,8 @@ _tlk_attribute_ram_code_sec_ _tlk_always_inline_ void tlk_plic_isr(tlk_func_isr_
 
 #else
 
-extern tlk_func_isr_t __tlk_vectors[UNISDK_PLIC_IRQ_COUNT];
+extern tlk_isr_func_t
+    __tlk_vectors[UNISDK_PLIC_IRQ_COUNT + 1]; // + 1, because __tlk_vectors[0] = tlk_trap_entry
 
 _tlk_attribute_ram_code_sec_ void tlk_plic_handle(void)
 {

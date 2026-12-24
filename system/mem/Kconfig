@@ -1,0 +1,77 @@
+menu "Memory configuration"
+
+config TLK_MEMORY_STACK_PAINTING
+    bool "Stack painting for debug"
+    help
+        Write the 0x55 pattern in the stack at the startup.
+
+choice TLK_MEMORY_STACK_PROTECTION_CHOICE
+    prompt "Stack protection"
+    optional
+    bool
+    depends on !TLK_OS
+
+config TLK_MEMORY_STACK_BOUNDS_CHECK
+    bool "Check the stack overflow and underflow"
+    help
+        Enable hardware sp check against the _stack memory section bounds.
+        When the sp crosses the boundaries the core immediately triggers a synchronous exception.
+
+config TLK_MEMORY_STACK_TOS_CHECK
+    bool "Top-of-stack recording"
+    help
+        Track the lowest sp value reached in msp_bound for stack usage profiling
+        without triggering an exception. See tlk_core_msp_get_bound function.
+
+endchoice
+
+config TLK_MEMORY_STACK_PROTECTION
+    def_bool y if TLK_MEMORY_STACK_BOUNDS_CHECK || TLK_MEMORY_STACK_TOS_CHECK
+
+config TLK_MEMORY_STACK_SIZE
+    int "Stack size in Kbytes"
+    default 4
+    help
+        The stack of the startup code and main(). With an OS, the interrupts reuse it once the
+        scheduler has started.
+    range 1 16 if TLK_PM_RETENTION_MEMORY_SIZE_32K
+    range 1 32 if TLK_PM_RETENTION_MEMORY_SIZE_64K
+    range 1 64 if TLK_PM_RETENTION_MEMORY_SIZE_96K
+    range 1 96 if TLK_PM_RETENTION_MEMORY_SIZE_128K
+    range 1 128 if TLK_PM_RETENTION_MEMORY_SIZE_192K
+    range 1 192 if TLK_PM_RETENTION_MEMORY_SIZE_256K
+    range 1 96
+
+
+
+config TLK_MEMORY_HEAP
+    bool "Dynamic memory allocation"
+    help
+        The heap for malloc() & co. in the ._user_heap section, selected by the modules using it.
+        With an OS, its heap implementation also serves malloc(). Without it, using malloc()
+        fails the link (undefined reference to _end in _sbrk).
+
+# Set when the heap implementation takes the RAM up to its end (picolibc through _sbrk), an OS
+# heap implementation selects it when it can
+config TLK_MEMORY_HEAP_GROWS
+    bool
+    default y if !TLK_OS
+
+config TLK_MEMORY_HEAP_SIZE
+    int "Heap size in Kbytes"
+    depends on TLK_MEMORY_HEAP
+    # With an OS the kernel objects (task stacks etc.) live there: reserve them at link time.
+    # Without one, nothing is reserved (the heap takes the RAM left).
+    default 16 if TLK_OS
+    default 0
+    range 0 1024 if TLK_MEMORY_HEAP_GROWS
+    range 1 1024
+    help
+        Reserved at link time, so the link fails if it doesn't fit. If the heap implementation
+        grows (TLK_MEMORY_HEAP_GROWS), it's the minimal size and the heap also takes the RAM up to
+        its end. Otherwise it's the exact size.
+        With an OS, the default reserves room for the kernel objects (e.g. the task stacks), so a
+        RAM shortage fails the link instead of the first allocations at runtime. Without an OS,
+        the default is 0, so the heap doesn't push the RAM (retention) size.
+
+endmenu

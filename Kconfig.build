@@ -1,5 +1,19 @@
-osource "$(KCONFIG_APPLICATION_DIR)/Kconfig"
-rsource "core/api/Kconfig"
-rsource "core/configs/Kconfig"
-rsource "modules/Kconfig"
-rsource "system/Kconfig"
+# build.config: the software congifuration of all the CPU cores. Needed variables:
+#   KCONFIG_SDK_DIR         - SDK root dir: Kconfig.firmware, the firmware of one core
+#   KCONFIG_SOC_SERIES_DIR  - SOC series dir: its Kconfig.build
+#   KCONFIG_BINARY_DIR      - Firmware Kconfigs of one core: parsed by the YAML
+#                               (SRC: build/generated/<SOC SERIES>)
+#                               (SDK: packages/<CORE>/soc/<SOC SERIES>):
+#                               single-core - its kconfig/ dir with parsed Kconfigs;
+#                               multi-core - the SOC series dir, its Kconfig.build sets <CPU>/kconfig/ of each core
+#   KCONFIG_MODULES_DIR     - Modules Kconfig (modules/ of the SDK or of the application, TLK_PROJECT_MODULES in Cmake),
+#                             parsed in build/generated/<SOC SERIES>:
+#                               single-core - its kconfig/modules/ dir;
+#                               multi-core - build/generated/<SOC SERIES>. SOC series Kconfig.build sets
+#                               <CPU>/kconfig/modules/ of each core
+#   KCONFIG_APPLICATION_DIR - Application Kconfig (the sample of the core):
+#                               single-core - the application's own dir, its Kconfig isn't parsed;
+#                               multi-core - build/generated/<SOC SERIES>, parsed there. SOC series Kconfig.build sets
+#                               <CPU>/kconfig/app/ of each core
+
+source "$(KCONFIG_SOC_SERIES_DIR)/Kconfig.build"

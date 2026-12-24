@@ -62,7 +62,9 @@ tlk_debug_vlog_queue(const tlk_log_t* log, tlk_log_level_t level, const char* fm
 
 /**
  * @brief       This function serves to send all the queued log messages (blocking).
- *              Called periodically by the task planner, or by the application without it.
+ *              Called periodically by the task planner, by the log task with an OS, or by the
+ *              application without them. With an OS it may be called from any task (not from
+ *              ISRs): the calls are serialized, and the messages are sent before it returns.
  * @return      none.
  */
 void tlk_debug_log_queue_flush(void);
@@ -73,7 +75,8 @@ void tlk_debug_log_queue_flush(void);
 
 /**
  * @brief       This function serves to format the log message and send it immediately,
- *              returns when the whole message is sent.
+ *              returns when the whole message is sent. With an OS the callers are serialized
+ *              by a mutex, so it must not be called from ISRs.
  * @param[in]   log - the log object.
  * @param[in]   level - the log level.
  * @param[in]   fmt - message with formatters.

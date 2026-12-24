@@ -1,20 +1,10 @@
 """
-Preprocess a single Kconfig file: expand ${...} macros sourced from a
-pre-parsed properties cache (pickle) and expand `for ... endfor` blocks.
-Usage: parse_kconfig_file.py <properties_cache.pkl> <input_kconfig> <output_kconfig>
-
-Unlike preprocess_kconfig.py (which walks whole directories and parses
-YAML files itself), this script processes exactly one Kconfig file per
-invocation and reads already-parsed properties from a pickle cache
-produced by yaml_cache_gen.py. This lets each Kconfig file become its
-own CMake custom_command output, so Ninja only re-parses the files that
-actually changed instead of the whole tree.
+Preprocess Kconfig templates: keep or drop `if {key} ... endif` blocks (`if {!key}`: the
+opposite), expand ${...} macros from the merged properties (yaml_cache_gen.py) and expand
+`for ... endfor` blocks. Used by kconfig_tree_gen.py on every Kconfig file it reads.
 """
 
-import argparse
-import pickle
 import re
-from pathlib import Path
 
 
 def get_yaml_value(properties, key):
@@ -42,6 +32,43 @@ def get_yaml_value(properties, key):
     return val
 
 
+def expand_if_blocks(template_text, properties):
+    """Keep `if {key}` ... `endif` blocks whose key is true in properties (e.g. plic.supported),
+    `if {!key}` ones whose key is false or missing, drop the others. Kconfig's own `if` blocks
+    may be nested inside."""
+    output_lines = []
+    lines = template_text.splitlines()
+    i = 0
+    while i < len(lines):
+        m_if = re.match(r"if\s+\{(!?)([A-Za-z0-9_.\[\]]+)\}$", lines[i].strip())
+
+        if not m_if:
+            output_lines.append(lines[i])
+            i += 1
+            continue
+
+        # The matching endif: each endif closes the innermost if of either kind
+        depth = 0
+        end = i + 1
+        while end < len(lines):
+            if re.match(r"if\b", lines[end].strip()):
+                depth += 1
+            elif re.match(r"endif\b", lines[end].strip()):
+                if depth == 0:
+                    break
+                depth -= 1
+            end += 1
+        else:
+            raise SystemExit(f"parse_kconfig.py: '{lines[i].strip()}' has no endif")
+
+        if bool(get_yaml_value(properties, m_if.group(2))) != bool(m_if.group(1)):
+            output_lines.append(expand_if_blocks("\n".join(lines[i + 1:end]), properties))
+
+        i = end + 1
+
+    return "\n".join(output_lines)
+
+
 def expand_macros(text, properties):
     """Replace ${key} occurrences with values resolved from properties."""
 
@@ -61,7 +88,10 @@ def expand_macros(text, properties):
         if isinstance(val, bool):
             return 'y' if val else 'n'
 
-        return str(val) if val is not None else match.group(0)
+        if val is not None:
+            return str(val)
+
+        return match.group(0)
 
     return re.sub(r"\$\{([A-Za-z0-9_.\[\]]+)\}", repl, text)
 
@@ -103,6 +133,8 @@ def expand_for_loops(template_text, properties):
                 block_text = '\n'.join(
                     bl.replace(f"{{{var_name}}}", str(val)) for bl in block_lines
                 )
+                # Resolve the macros of this item first, e.g. an inner loop's ${list[{k}]}
+                block_text = expand_macros(block_text, properties)
                 output_lines.append(expand_for_loops(block_text, properties))
             i = block_end
 
@@ -114,6 +146,7 @@ def expand_for_loops(template_text, properties):
                 block_text = '\n'.join(
                     bl.replace(f"{{{var_name}}}", val) for bl in block_lines
                 )
+                block_text = expand_macros(block_text, properties)
                 output_lines.append(expand_for_loops(block_text, properties))
             i = block_end
 
@@ -126,41 +159,21 @@ def expand_for_loops(template_text, properties):
     return "\n".join(output_lines)
 
 
-def process_kconfig(properties, input_path: Path, output_path: Path):
-    text = input_path.read_text(encoding="utf-8")
+TEMPLATE_RE = re.compile(r"^\s*(?:if\s+\{!?[\w.\[\]]+\}|for\s+\w+\s+in\b)|\$\{", re.M)
 
+
+def is_template(text):
+    """A template: it has an `if {key}`, a `for` loop or a ${key} (a plain Kconfig file parses to itself)."""
+    return bool(TEMPLATE_RE.search(text))
+
+
+def parse(text, properties):
+    """The template filled from the properties."""
+    # Drop the if-blocks of what the properties don't have, before their ${...} references
+    text = expand_if_blocks(text, properties)
     # First macro pass (resolves plain ${...} references)
     text = expand_macros(text, properties)
     # Expand for-loops (may introduce new ${...} references via {var} substitution)
     text = expand_for_loops(text, properties)
     # Second macro pass, to resolve macros produced by the for-loop expansion
-    text = expand_macros(text, properties)
-
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(text, encoding="utf-8")
-
-
-def main():
-    parser = argparse.ArgumentParser(description="Parse a single Kconfig file using a properties cache")
-    parser.add_argument("properties_cache", type=Path,
-                         help="Path to the pickle file produced by yaml_cache_gen.py")
-    parser.add_argument("input_file", type=Path,
-                         help="Source Kconfig file to preprocess")
-    parser.add_argument("output_file", type=Path,
-                         help="Destination path for the preprocessed Kconfig file")
-    args = parser.parse_args()
-
-    if not args.properties_cache.is_file():
-        parser.error(f"properties cache not found: {args.properties_cache}")
-    if not args.input_file.is_file():
-        parser.error(f"input Kconfig file not found: {args.input_file}")
-
-    with args.properties_cache.open("rb") as f:
-        properties = pickle.load(f)
-
-    process_kconfig(properties, args.input_file, args.output_file)
-    print(f"Generated {args.output_file}")
-
-
-if __name__ == "__main__":
-    main()
+    return expand_macros(text, properties)

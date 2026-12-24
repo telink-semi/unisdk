@@ -105,6 +105,16 @@ macro(parse_configs FILE)
     endif()
 endmacro()
 
+# The dirs of the package with the YAML (properties/, registers/) of CPU, from the most common level to
+# the most specific one (cmake/modules/yaml_helper.cmake): all of them in LEVELS, the CPU's own in CPU_LEVELS
+function(tlk_yaml_levels CPU LEVELS CPU_LEVELS)
+    set(package_dir "${TELINK_BASE}/packages/${CONFIG_TLK_CORE}")
+    set(series_dir "${package_dir}/soc/${CONFIG_TLK_SOC_SERIES}")
+
+    set(${LEVELS} "${package_dir}" "${package_dir}/${CPU}" "${series_dir}" "${series_dir}/${CPU}" PARENT_SCOPE)
+    set(${CPU_LEVELS} "${package_dir}/${CPU}" "${series_dir}/${CPU}" PARENT_SCOPE)
+endfunction()
+
 # Adds every module found directly under MODULES_DIR - any subdirectory with
 # its own CMakeLists.txt. Nothing lists the modules: each one is a drop-in
 # (e.g. a tlkpkg install or a west project) and guards itself on its own

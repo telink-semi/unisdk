@@ -1,3 +1,6 @@
+#ifndef TLK_COMMON_LINKED_LIST_H_
+#define TLK_COMMON_LINKED_LIST_H_
+
 #include "tlk_utils.h"
 #include <stddef.h>
 
@@ -26,3 +29,5 @@ static _tlk_always_inline_ void tlk_list_prepend(struct tlk_linked_list* list,
     node->next = list->head;
     list->head = node;
 }
+
+#endif

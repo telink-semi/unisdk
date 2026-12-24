@@ -132,127 +132,115 @@ static int tlk_storage_modify_pages(struct tlk_storage_device* dev, uintptr_t ad
     return result;
 }
 
+/* No page access, so just write the area with clean bytes */
+static int tlk_storage_erase_area(struct tlk_storage_device* dev, uintptr_t addr, size_t len)
+{
+    int result = 0;
+
+    if (!dev->write || !dev->buffer)
+    {
+        return -ENOSYS;
+    }
+
+    memset(dev->buffer, dev->clean_byte, TLK_MIN(len, STORAGE_DEVICE_DEFAULT_BUFFER_SIZE));
+    while (len)
+    {
+        size_t tmp_len = TLK_MIN(len, STORAGE_DEVICE_DEFAULT_BUFFER_SIZE);
+
+        result = dev->write(dev, addr, dev->buffer, tmp_len);
+        if (result)
+        {
+            break;
+        }
+        len -= tmp_len;
+        addr += tmp_len;
+    }
+    return result;
+}
+
+/* Page access: update (or erase if buf is NULL) the required pages, keep head & tail if exist */
+static int tlk_storage_update_pages(struct tlk_storage_device* dev, uintptr_t addr, const void* buf,
+                                    size_t len)
+{
+    if (!dev->read || !dev->buffer || !dev->erase || !dev->write)
+    {
+        return -ENOSYS;
+    }
+    return tlk_storage_modify_pages(dev, addr, buf, len);
+}
+
 int tlk_storage_read(uintptr_t addr, void* buf, size_t len)
 {
-    int result;
-
-    do
+    if (!buf || !len)
     {
-        if (!buf || !len)
-        {
-            result = -EINVAL;
-            break;
-        }
-        struct tlk_storage_device* dev = tlk_storage_find_device(addr, len);
+        return -EINVAL;
+    }
+    struct tlk_storage_device* dev = tlk_storage_find_device(addr, len);
 
-        if (!dev)
-        {
-            result = -ENODEV;
-            break;
-        }
-        if (!dev->read)
-        {
-            result = -ENOSYS;
-            break;
-        }
-        result = dev->read(dev, addr, buf, len);
-    } while (0);
+    if (!dev)
+    {
+        return -ENODEV;
+    }
+    if (!dev->read)
+    {
+        return -ENOSYS;
+    }
+
+    /* Also against a concurrent page update (the page is erased in between) */
+    TLK_OSAL_PRIV_MUTEX_TAKE(dev->mutex, TLK_OSAL_MAX_DELAY);
+    int result = dev->read(dev, addr, buf, len);
+    TLK_OSAL_PRIV_MUTEX_GIVE(dev->mutex);
+
     return result;
 }
 
 int tlk_storage_erase(uintptr_t addr, size_t len)
 {
-    int result;
-
-    do
+    if (!len)
     {
-        if (!len)
-        {
-            result = -EINVAL;
-            break;
-        }
-        struct tlk_storage_device* dev = tlk_storage_find_device(addr, len);
+        return -EINVAL;
+    }
+    struct tlk_storage_device* dev = tlk_storage_find_device(addr, len);
 
-        if (!dev)
-        {
-            result = -ENODEV;
-            break;
-        }
-        if (!dev->page)
-        {
-            /* no page access, so just write area with clean bytes */
-            if (!dev->write || !dev->buffer)
-            {
-                result = -ENOSYS;
-                break;
-            }
+    if (!dev)
+    {
+        return -ENODEV;
+    }
 
-            memset(dev->buffer, dev->clean_byte, TLK_MIN(len, STORAGE_DEVICE_DEFAULT_BUFFER_SIZE));
-            while (len)
-            {
-                size_t tmp_len = TLK_MIN(len, STORAGE_DEVICE_DEFAULT_BUFFER_SIZE);
+    TLK_OSAL_PRIV_MUTEX_TAKE(dev->mutex, TLK_OSAL_MAX_DELAY);
+    int result = dev->page ? tlk_storage_update_pages(dev, addr, NULL, len)
+                           : tlk_storage_erase_area(dev, addr, len);
+    TLK_OSAL_PRIV_MUTEX_GIVE(dev->mutex);
 
-                result = dev->write(dev, addr, dev->buffer, tmp_len);
-                if (result)
-                {
-                    break;
-                }
-                len -= tmp_len;
-                addr += tmp_len;
-            }
-        }
-        else
-        {
-            /* page access erase required pages, keep head & tail if exists */
-            if (!dev->read || !dev->buffer || !dev->erase || !dev->write)
-            {
-                result = -ENOSYS;
-                break;
-            }
-            result = tlk_storage_modify_pages(dev, addr, NULL, len);
-        }
-    } while (0);
     return result;
 }
 
 int tlk_storage_write(uintptr_t addr, const void* buf, size_t len)
 {
+    if (!buf || !len)
+    {
+        return -EINVAL;
+    }
+    struct tlk_storage_device* dev = tlk_storage_find_device(addr, len);
+
+    if (!dev)
+    {
+        return -ENODEV;
+    }
+
     int result;
 
-    do
+    TLK_OSAL_PRIV_MUTEX_TAKE(dev->mutex, TLK_OSAL_MAX_DELAY);
+    if (dev->page)
     {
-        if (!buf || !len)
-        {
-            result = -EINVAL;
-            break;
-        }
-        struct tlk_storage_device* dev = tlk_storage_find_device(addr, len);
+        result = tlk_storage_update_pages(dev, addr, buf, len);
+    }
+    else
+    {
+        /* No page access, so just overwrite the area with new bytes */
+        result = dev->write ? dev->write(dev, addr, buf, len) : -ENOSYS;
+    }
+    TLK_OSAL_PRIV_MUTEX_GIVE(dev->mutex);
 
-        if (!dev)
-        {
-            result = -ENODEV;
-            break;
-        }
-        if (!dev->page)
-        {
-            /* no page access, so just overwrite area with new bytes */
-            if (!dev->write)
-            {
-                result = -ENOSYS;
-                break;
-            }
-            result = dev->write(dev, addr, buf, len);
-        }
-        else
-        {
-            /* page access update required pages, keep head & tail if exists */
-            if (!dev->read || !dev->buffer || !dev->erase || !dev->write)
-            {
-                result = -ENOSYS;
-                break;
-            }
-            result = tlk_storage_modify_pages(dev, addr, buf, len);
-        }
-    } while (0);
     return result;
 }

@@ -371,6 +371,15 @@ void tlk_rf_set_preamble_length(uint8_t preamble_length);
 void tlk_rf_set_pn(bool is_enabled);
 
 /**
+ * @brief Sets the CRC init value.
+ *
+ * @param init_value - CRC init value.
+ *
+ * @return None.
+ */
+void tlk_rf_set_crc_init_value(uint32_t init_value);
+
+/**
  * @brief Used for the full RF driver configuration.
  *
  * @param mode - desired RF mode.
@@ -478,6 +487,33 @@ void tlk_rf_tx_fifo_set(uint8_t* buffer, uint8_t depth, uint16_t size);
  * @return None.
  */
 void tlk_rf_rx_fifo_set(uint8_t* buffer, uint8_t count, uint16_t size);
+
+/**
+ * @brief Re-applies the TX DMA control registers (dst request/handshake/auto_en and
+ *        TX DMA destination address). Call before a TX burst if the registers may
+ *        have been clobbered by RX setup or by stopping the state machine.
+ */
+void tlk_rf_tx_dma_reconfigure(void);
+
+/**
+ * @brief Re-applies the RX DMA control registers. Mirrors tlk_rf_tx_dma_reconfigure().
+ */
+void tlk_rf_rx_dma_reconfigure(void);
+
+/**
+ * @brief Sets the TX packet buffer address (the DMA source). The buffer must start
+ *        with a 4-byte DMA length word as produced by the tx packet length helper.
+ *
+ * @param buffer - 4-byte aligned packet address.
+ */
+void tlk_rf_tx_buffer_set(uint8_t* buffer);
+
+/**
+ * @brief Sets the maximum RX payload length for the current mode.
+ *
+ * @param maxlen - Maximum payload length in bytes.
+ */
+void tlk_rf_rx_set_maxlen(uint16_t maxlen);
 
 /**
  * @brief  This function serve to get ptx wptr.

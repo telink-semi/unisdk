@@ -2,6 +2,7 @@
 #define __STORAGE_DEVICE_H
 
 #include "common/include/tlk_dlist.h"
+#include "system/osal/tlk_osal_priv.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -28,9 +29,14 @@ typedef int (*tlk_storage_device_erase)(struct tlk_storage_device* dev, uintptr_
 typedef int (*tlk_storage_device_write)(struct tlk_storage_device* dev, uintptr_t addr,
                                         const void* buf, size_t len);
 
+/*
+ * The tlk_storage_read/erase/write() serialize the operations on a device (its buffer is shared
+ * by the read-modify-write), task context only. Register the devices at init.
+ */
 struct tlk_storage_device
 {
-    struct dnode                   node; /* internal use (do not touch it) */
+    struct dnode node;                 /* internal use (do not touch it) */
+    TLK_OSAL_PRIV_MUTEX_DEFINE(mutex); /* internal use (do not touch it) */
     const char*                    name;
     const uintptr_t                base;
     const size_t                   size;

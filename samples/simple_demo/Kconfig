@@ -1,0 +1,19 @@
+menu "sample configs"
+
+
+choice TLK_LED
+    prompt "Select LED"
+    default TLK_LED_1
+
+config TLK_LED_1
+    bool "led1"
+
+config TLK_LED_2
+    bool "led2"
+
+config TLK_LED_3
+    bool "led3"
+
+endchoice
+
+endmenu

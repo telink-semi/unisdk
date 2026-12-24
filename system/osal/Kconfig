@@ -1,0 +1,46 @@
+config TLK_OS
+    bool
+    help
+        Indicates the presence of the operating system
+
+menu "OSAL configuration"
+    depends on TLK_OS
+
+config TLK_OSAL_USAGE_ASSERT
+    bool "Check the OS usage in the SDK"
+    default y
+    help
+        Asserts when the SDK calls a task-only OS service from an ISR or exception (e.g. a public
+        driver API called from an interrupt or a driver callback), or from a task section with the
+        interrupts disabled by tlk_core_interrupt_disable() instead of the OSAL critical section
+        (the OS call would enable the interrupts there). The check uses the kernel assert,
+        so it is active only when the kernel asserts are enabled as well. Disable it to reduce the
+        code size.
+
+endmenu # OSAL configuration
+
+# OS port metadata and capabilities selected by the port. The core options depend on these symbols
+# instead of a specific OS, and the OS never depends on the core options.
+
+config TLK_OS_HAS_IRQ_NESTING
+    bool
+    help
+        The port supports nested traps (interrupts enabled inside a trap handler).
+
+config TLK_OS_HAS_PLIC_VECTOR_MODE
+    bool
+    help
+        The port supports the PLIC vector mode, where the external interrupts bypass the common
+        trap handler.
+
+# Resources taken by the port
+
+config TLK_OS_USES_MTIMER
+    bool
+    help
+        The kernel tick uses the MTIMER compare interrupt.
+
+config TLK_OS_USES_ECALL
+    bool
+    help
+        The kernel uses the ecall exception (e.g. for context switches).

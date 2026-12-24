@@ -53,6 +53,7 @@ enum tlk_spi_status
     TLK_SPI_OK,
     TLK_SPI_TIMEOUT,
     TLK_SPI_UNSUPPORTED,
+    TLK_SPI_INVALID_ARG,
 };
 
 struct tlk_spi_device;
@@ -127,6 +128,8 @@ enum tlk_spi_status tlk_spi_master_xfer(struct tlk_spi_device* dev, struct tlk_s
 /**
  * @brief Configure the SPI device as a slave.
  *
+ * Call it only while the master is idle.
+ *
  * @param dev     Pointer to the SPI device.
  * @param cfg     Pointer to the slave configuration.
  *
@@ -148,6 +151,9 @@ enum tlk_spi_status tlk_spi_slave_set_handler(struct tlk_spi_device*        dev,
 /**
  * @brief Feed the data into the tx fifo.
  *
+ * Meant to be called from the slave event handler (IRQ context). Not synchronized with the IRQ, so
+ * calling it from a task races with the handler.
+ *
  * @param dev     Pointer to the SPI slave device.
  * @param buffer  Pointer to the transmit buffer.
  * @param size    Size of the transmit buffer in bytes.
@@ -158,6 +164,9 @@ enum tlk_spi_status tlk_spi_slave_write(struct tlk_spi_device* dev, uint8_t* buf
 
 /**
  * @brief Read the data from the rx fifo.
+ *
+ * Meant to be called from the slave event handler (IRQ context). Not synchronized with the IRQ, so
+ * calling it from a task races with the handler.
  *
  * @param dev     Pointer to the SPI slave device.
  * @param buffer  Pointer to the receive buffer.

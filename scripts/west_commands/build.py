@@ -89,7 +89,7 @@ class Build(WestCommand):
         try:
             # One top-level build per step: a nested build can't regenerate
             # build.ninja on Windows (see cmake/modules/kconfig.cmake)
-            for target in ('config_chip', 'config_build', 'generate_autoconf', 'update_dotpinmux'):
+            for target in ('config_chip', 'config_build', 'update_dotpinmux'):
                 build_args = ['cmake', '--build', str(self.build_dir), '--target', target]
                 result = subprocess.run(build_args, cwd=self.source_dir)
                 if result.returncode:
@@ -275,24 +275,8 @@ class Build(WestCommand):
         return (self.build_dir / ".config").exists()
     
     def _clean_build(self):
-        """Clean build directory (strong clean: removes everything including config)
-
-        Prefer reusing the CMake 'pristine' target so that west, make and CI
-        all share the same clean implementation. Fall back to removing the
-        whole directory when the build dir is not configured (no build.ninja)
-        or when the pristine target fails.
-        """
+        """Remove the build directory (strong clean: everything including config)"""
         if self.build_dir.exists():
-            if (self.build_dir / "build.ninja").exists():
-                try:
-                    result = subprocess.run(
-                        ['cmake', '--build', str(self.build_dir), '--target', 'pristine'])
-                    if result.returncode == 0:
-                        self.inf(f"Pristine-cleaned build directory: {self.build_dir}")
-                        return 0
-                    self.wrn("pristine target failed, falling back to full directory removal")
-                except Exception as e:
-                    self.wrn(f"pristine target failed ({e}), falling back to full directory removal")
             import shutil
             try:
                 shutil.rmtree(self.build_dir)

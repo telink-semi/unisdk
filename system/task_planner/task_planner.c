@@ -5,7 +5,7 @@
 #include <string.h>
 
 #if TLK_IS_ENABLED(CONFIG_TLK_TASK_PLANNER_WORK_QUEUE)
-#include "core/include/tlk_plic_sw.h"
+#include "core/include/tlk_swi.h"
 #endif
 
 #if TLK_IS_ENABLED(CONFIG_TLK_PM)
@@ -268,8 +268,8 @@ bool tlk_task_work_submit(tlk_work_fn_t fn, void* arg)
             /* Wake the work queue task immediately */
             TASK_YIELD(&work_queue_task_obj);
             tlk_core_mie_enable(TLK_FLD_MIE_MSIE);
-            // tlk_plic_sw_interrupt_enable();
-            tlk_plic_sw_set_pending();
+            // tlk_swi_interrupt_enable();
+            tlk_swi_set_pending();
 
             ok = true;
         }

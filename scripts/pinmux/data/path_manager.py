@@ -11,8 +11,11 @@ class PathManager:
     root_dir: Path
     build_dir: Path
     project_dir: Path | None
+    chip_config: Path
+    build_config: Path
 
-    def __init__(self, root_dir: Path | None = None, build_dir: Path | None = None, project_dir: Path | None = None) -> None:
+    def __init__(self, root_dir: Path | None = None, build_dir: Path | None = None, project_dir: Path | None = None,
+                 chip_config: Path | None = None, build_config: Path | None = None) -> None:
         self.root_dir = Path(__file__).resolve().parents[3]
         
         if root_dir is not None:
@@ -52,4 +55,9 @@ class PathManager:
             logger.warning("Project directory was not provided!")
         
         logger.info(f"Set the project_dir to {self.project_dir}")
+
+
+        # The configs of the core built, in the build_dir if not given
+        self.chip_config = chip_config.expanduser().resolve() if chip_config else self.build_dir / "chip.config"
+        self.build_config = build_config.expanduser().resolve() if build_config else self.build_dir / "build.config"
         

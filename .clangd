@@ -2,4 +2,6 @@ CompileFlags:
   Remove:
     - -mext-dsp
     - -mcpu=d25f
+    - -mcpu=n22
     - -fno-tree-switch-conversion
+    - -march=rv32imafc_zicsr_zifencei_xandes

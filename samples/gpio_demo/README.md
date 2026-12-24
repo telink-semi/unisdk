@@ -39,3 +39,38 @@ This sample uses the following configuration settings:
 Enables interrupt-based GPIO demonstration:
 - Rising-edge interrupt on KEY0.
 - LED1 toggles in the registered callback.
+
+## Multi-core SoC (TL322X: D25 + N22)
+The same sample runs on the N22 when it is given to it (`APP_N22`). The N22
+doesn't drive the GPIOs: its `tlk_gpio` calls go over the mailbox to the D25,
+which executes them in its mailbox interrupt (`TLK_GPIO_SERVER`) - also when
+the D25 has no sample of its own (`system/multicore/service`).
+`tlk_api_sleep()` polls the timer on the N22.
+
+The D25 owns the GPIO interrupts. With `CONFIG_TLK_GPIO_DEMO_INTERRUPT` on
+the N22 (it selects `TLK_GPIO_REMOTE_IRQ`), `tlk_gpio_irq_configure()` is
+executed by the D25, which then forwards the pin's interrupts to the N22 as
+mailbox events; the N22's callbacks run in its mailbox interrupt. Only edge
+triggers can be forwarded, and a callback must not call the `tlk_gpio` API
+(every call waits for the D25's answer) - the sample's N22 callback only
+counts, `main()` toggles the LED.
+
+Each core uses its own pins, so the sample can run on both at once:
+
+| Core | Blinking LED | Interrupt key (rising edge) | Toggled by the interrupt |
+|------|--------------|-----------------------------|--------------------------|
+| D25  | LED0 (PC4)   | KEY0 (PG3)                  | LED1 (PC5), in the GPIO interrupt |
+| N22  | LED3 (PC7)   | KEY1 (PG2), through the D25 | LED2 (PC6), in `main()` |
+
+KEY2 (PG1) is driven high by both: the key between KEY2 and KEY0 interrupts
+the D25, the one between KEY2 and KEY1 the N22.
+
+To test both cores, give the sample to both: `APP_N22` also turns the N22 on.
+One build makes both images; flash both of them:
+
+```
+make cmake SOC_SERIES=TL322X BOARD=TL322X_EVK APP=samples/gpio_demo APP_N22=samples/gpio_demo
+make build
+```
+
+Enable `CONFIG_TLK_GPIO_DEMO_INTERRUPT` in both (`ci/max.defconfig`).

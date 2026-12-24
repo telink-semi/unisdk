@@ -1,15 +1,16 @@
 #include "core/include/tlk_mtimer.h"
 #include "core/include/tlk_core.h"
+#include "properties/tlk_chip.h"
 #include "registers/tlk_mtimer.h"
 
 /* ==== MACROS ==== */
 #define TLK_MTIMER_MIE_MASK                                                                        \
-    ((TLK_IS_ENABLED(CONFIG_TLK_MTIMER_IRQ_NEST_PLIC_SW) ? TLK_FLD_MIE_MSIE : 0) |                 \
+    ((TLK_IS_ENABLED(CONFIG_TLK_MTIMER_IRQ_NEST_SWI) ? TLK_FLD_MIE_MSIE : 0) |                     \
      (TLK_IS_ENABLED(CONFIG_TLK_MTIMER_IRQ_NEST_PLIC) ? TLK_FLD_MIE_MEIE : 0))
 /* ==== MACROS ==== */
 
 #if TLK_IS_ENABLED(CONFIG_TLK_MTIMER_IRQ)
-static void (*tlk_mtimer_callback)(void) = NULL;
+static tlk_isr_func_t tlk_mtimer_callback = NULL;
 #endif
 
 /* ==== DRIVER APIs ==== */
@@ -51,7 +52,7 @@ uint64_t tlk_mtimer_get_mtime_compare(void)
 }
 
 #if TLK_IS_ENABLED(CONFIG_TLK_MTIMER_IRQ)
-void tlk_mtimer_irq_register_callback(void (*cb)(void))
+void tlk_mtimer_irq_register_callback(tlk_isr_func_t cb)
 {
     tlk_mtimer_callback = cb;
 }
@@ -84,11 +85,23 @@ _tlk_attribute_ram_code_sec_ void tlk_mtimer_irq_handle(void)
 #endif
 }
 
+#if TLK_IS_ENABLED(CONFIG_TLK_CLIC)
+/* A CLIC core (e.g. the TL322X N22): the machine timer is a vectored CLIC source - its vector entry
+ * (entry_irq7), and tlk_trap_entry()'s CLIC dispatch if it comes unvectored. With a PLIC the
+ * machine timer interrupt reaches tlk_trap_entry() as mcause MTI instead
+ * (core/common/src/tlk_trap.c). */
+TLK_CLIC_ISR_REGISTER(tlk_mtimer_irq_handle, UNISDK_CLIC_IRQ_NUM_MTIMER)
+#endif
+
 #endif
 /* ==== IRQ HELPERS ==== */
 
 /* ==== PM ==== */
 #if TLK_IS_ENABLED(CONFIG_TLK_PM)
+
+/* Not on a slave core: it doesn't put the chip to sleep, its PM driver moves its mtimer forward
+ * by the time the master core measured (e.g. packages/TL322X/drivers/tlk_pm.c). */
+#if UNISDK_CHIP_CPU_MASTER
 
 #include "common/include/tlk_init.h"
 #include "core/include/tlk_stimer.h"
@@ -126,15 +139,13 @@ static void tlk_mtimer_pm_restore(void)
     tlk_mtimer_set_mtime_compare(tlk_mtimer_pm_context.mtimecmp);
 }
 
-#if TLK_IS_ENABLED(CONFIG_TLK_PM_SUSPEND)
 TLK_REGISTER_BEFORE_SUSPEND(tlk_mtimer_pm_save, TLK_INIT_LEVEL_APPLICATION, TLK_INIT_PRIORITY_LOW)
 TLK_REGISTER_AFTER_SUSPEND(tlk_mtimer_pm_restore, TLK_INIT_LEVEL_SYSTEM, TLK_INIT_PRIORITY_LOW)
-#endif
 
-#if TLK_IS_ENABLED(CONFIG_TLK_PM_RAM_RETENTION_ENABLE)
 TLK_REGISTER_BEFORE_SLEEP(tlk_mtimer_pm_save, TLK_INIT_LEVEL_APPLICATION, TLK_INIT_PRIORITY_LOW)
 TLK_REGISTER_AFTER_SLEEP(tlk_mtimer_pm_restore, TLK_INIT_LEVEL_SYSTEM, TLK_INIT_PRIORITY_LOW)
-#endif
+
+#endif /* UNISDK_CHIP_CPU_MASTER */
 
 #endif
 /* ==== PM ==== */

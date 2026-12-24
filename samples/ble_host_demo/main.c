@@ -30,12 +30,13 @@
 #include "core/include/tlk_gpio.h"
 #include "core/include/tlk_sys.h"
 #include "system/debug/log/tlk_log.h"
+#include "tlk_ble_controller_initial.h"
 #include "tlk_ble_host_sal.h"
 
 #include <stdlib.h>
 #include <string.h>
 
-TLK_LOG_CREATE(ble_host_v2_demo, "BLE_HOST_V2_DEMO");
+TLK_LOG_CREATE(ble_host_demo, "BLE_HOST_DEMO");
 
 #define APP_BLE_ACL_PERIPHERAL_MAX_COUNT 4
 #define BLE_PERIPHERAL_DEVICE_NAME       "tlk_bluetooth_ble_per"
@@ -83,8 +84,7 @@ static const struct ble_host_acl_conn_callbacks s_app_acl_callbacks = {
 
 static void app_connected_callback(struct ble_host_conn* conn)
 {
-    TLK_LOG_INFO(
-        ble_host_v2_demo, "[APP] connected callback, ACL handle: 0x%03x", conn->conn_handle);
+    TLK_LOG_INFO(ble_host_demo, "[APP] connected callback, ACL handle: 0x%03x", conn->conn_handle);
     if (conn->role == BLE_HOST_ACL_ROLE_PERIPHERAL)
     {
         for (int i = 0; i < APP_BLE_ACL_PERIPHERAL_MAX_COUNT; i++)
@@ -106,7 +106,7 @@ static void app_connected_callback(struct ble_host_conn* conn)
 
 static void app_disconnected_callback(struct ble_host_conn* conn, uint8_t reason)
 {
-    TLK_LOG_INFO(ble_host_v2_demo,
+    TLK_LOG_INFO(ble_host_demo,
                  "[APP] disconnected callback, ACL handle: 0x%03x, reason: 0x%02x",
                  conn->conn_handle,
                  reason);
@@ -143,7 +143,7 @@ int ble_host_v2_peripheral_init(void)
     ble_host_acl_conn_register_user_data(BLE_HOST_APP_DATA1_USER_ID, &s_app_acl_callbacks);
     ble_host_smp_initial(BLE_HOST_SMP_LEGACY_JUST_WORKS_INIT_PARAMS);
     ble_host_smp_store_init(4, 0);
-    TLK_LOG_INFO(ble_host_v2_demo, "[APP] BLE ACL peripheral initialized");
+    TLK_LOG_INFO(ble_host_demo, "[APP] BLE ACL peripheral initialized");
     return 0;
 }
 
@@ -154,7 +154,7 @@ void ble_host_v2_peripheral_start(void)
 
 int main(void)
 {
-    TLK_LOG_INFO(ble_host_v2_demo, "BLE HOST v2 starting...");
+    TLK_LOG_INFO(ble_host_demo, "BLE HOST starting...");
 
     ble_host_v1_init(NULL, NULL);
     tlk_core_interrupt_enable();
@@ -165,7 +165,10 @@ int main(void)
     // Main loop
     while (1)
     {
-        tlk_ble_host_loop();
+        tlk_ble_controller_main_loop_task();
+
+        if (tlk_ble_host_next_loop() == 0)
+            tlk_ble_host_loop();
     }
 
     return 0;

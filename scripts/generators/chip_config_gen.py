@@ -114,6 +114,11 @@ def main():
     config_exists = os.path.exists(args.output)
     curr = read_current_config(args.output)
 
+    # Keep the rest of an existing chip.config: only what is requested below changes.
+    # Values that don't fit the new selection drop out by themselves.
+    if config_exists:
+        kconf.load_config(args.output)
+
     req_series = lookup_symbol(kconf, "TLK_SOC_SERIES_", args.soc_series, "SOC_SERIES")
     req_soc = lookup_symbol(kconf, "TLK_SOC_", args.soc, "SOC")
     req_board = lookup_symbol(kconf, "TLK_BOARD_", args.board, "BOARD")

@@ -68,12 +68,11 @@ installs there as is (all but `manifest.yaml`):
   manifest.yaml
   Kconfig.core
   drivers/
-  properties/         tlk_*.h generated from the yaml
-  registers/          tlk_*.h generated from the yaml
-  soc/<SERIES>/       one per series, its properties/ and registers/ likewise
+  soc/<SERIES>/       one per series: properties/ and registers/ as tlk_*.h generated from the
+                      yaml, and the parsed kconfig/
+    cpu/<CPU>/        the same of a CPU core's own yaml, if it has any
   boards/<BOARD>/     one per board of those series
-  kconfig/<SERIES>/   parsed Kconfig without a board, plus <BOARD>/ per board
-  libraries/          libtelink-unisdk-<SERIES>[-zephyr].a per toolchain
+  libraries/          libtelink-unisdk-<SERIES>-<CPU>[-zephyr].a per CPU core and toolchain
 ```
 
 Cores, series and boards are discovered from each package's Kconfig files
@@ -86,12 +85,11 @@ which SoCs it supports). `packages/Kconfig.mcu` globs the same
 What an mcu package leaves out:
 
 - **yaml the build converts to headers** - `properties/` and `registers/` of
-  the core and of each series, and `properties/` of each board, ship the
-  generated `tlk_*.h` *instead of* the yaml. The yaml's other use, the
-  `${uart.count}` / `for i in range ...` macro expansion in
-  `Kconfig.build`'s per-chip menus, is done at export time into
-  `kconfig/<SERIES>/` and `kconfig/<SERIES>/<BOARD>/`; cmake's SDK mode reads
-  that instead. `pinmux/*.yaml` (SoC and
+  every level (see "Property and register YAML") ship the generated `tlk_*.h`
+  *instead of* the yaml. The yaml's other use, the `${uart.count}` /
+  `for i in range ...` macro expansion in `Kconfig.build`'s per-chip menus,
+  is done at export time into `soc/<SERIES>/[cpu/<CPU>/]kconfig/`; cmake's SDK
+  mode reads that instead. `pinmux/*.yaml` (SoC and
   board) is kept - the pinmux tool reads it on every build.
 - **private `_*.c` sources** (e.g. `drivers/_tlk_rf.c`) and
   **`soc/<SERIES>/crypto/src/`** - compiled only in dev mode, into
@@ -124,7 +122,41 @@ there as is (all but `manifest.yaml`):
 <name>.tlkpkg
   manifest.yaml          name, version, SDK range, dependencies (from tlkpkg.yaml), integrity
   CMakeLists.txt, Kconfig, ...   the port; no tlkpkg.yaml, .git or git dependency checkouts (repo/)
+  libraries/             lib<name>-<toolchain>.a per toolchain - only with a `library:` (below)
 ```
+
+#### A module's prebuilt library
+
+A module can ship some of its code as a prebuilt library instead of
+sources - a `library:` in its `tlkpkg.yaml` (`modules/module_library.py`):
+
+```yaml
+library:
+  config: prj/unisdk/lib.defconfig   # Kconfig fragment the library is built with (fixed)
+  files:                             # .gitignore-style patterns, relative to the module
+    - src/                           # a directory: everything under it
+    - "!src/include/api.h"           # last match wins: kept in the package, not built
+```
+
+The files `files` matches are the library's: the sources among them
+(`.c`, `.S`, `.cpp`, ...) are compiled into it, and the package leaves
+all of them out. As in `.gitignore`, `src/` or `*.c` match at any depth,
+while a pattern with a slash inside (`src/**/*.c`, `/src/`) is anchored
+to the module. The module's CMake declares the library with
+`telink_add_module_library(<name>)` (`cmake/modules/library.cmake`): from
+source (a `tlkpkg.yaml`) it builds those sources, linked into the
+application; installed (a `manifest.yaml`) it links the prebuilt
+`libraries/lib<name>-<toolchain>.a`.
+
+`export-module` builds the library once per toolchain - a
+`toolchain_versions` key of `core/toolchains.yaml` that some SoC series'
+`Kconfig.soc` names (`TLK_TOOLCHAIN` / `TLK_TOOLCHAIN_ZEPHYR`), e.g.
+`andes-riscv32-v5f-gcc14.2`, configuring `samples/simple_demo` with
+`config` for a SoC series built with it (`modules/module_build.py`, SRC
+only). Libraries of different toolchains don't link together (ilp32 /
+ilp32f), so each gets its own; the module code must not depend on the
+core or SoC. `--toolchain andes|zephyr` narrows the build to the
+toolchains of that type.
 
 ### sdk
 
@@ -271,21 +303,17 @@ scripts/tlkpkg/mcu/mcu_build.sh -s <SERIES> -t andes|zephyr
 ```
 
 which uses the SDK's own CMake build: `make cmake SOC_SERIES=<SERIES>` (no
-board), then `make reconfigure BOARD=<BOARD>` for every board of the series,
-and each time parses Kconfig (`parse_kconfig`), writes `build.config` from
+board), then parses Kconfig (`parse_kconfig`), writes `build.config` from
 `mcu/mcu_build.defconfig`, generates the headers (`generate_headers`) and
 builds the library (`build_soc_libraries`). That leaves in `build/`:
 
-- `libraries/libtelink-unisdk-<SERIES>[-zephyr].a`;
-- `generated/headers/packages/<CORE>/...` - the `tlk_*.h` of the core's, the
-  series' and every board's properties/registers yaml, laid out like
-  `packages/<CORE>/`;
-- `generated/kconfig/<SERIES>/` (no board) and
-  `generated/kconfig/<SERIES>/<BOARD>/` per board.
+- `libraries/libtelink-unisdk-<SERIES>-<CPU>[-zephyr].a`;
+- `generated/packages/<CORE>/soc/<SERIES>/[cpu/<CPU>/]` - the `tlk_*.h` of
+  the merged properties/registers yaml and the parsed `kconfig/`, laid out
+  like `packages/<CORE>/`.
 
 The exporter copies the sources without the converted yaml and lays that
-output over them as is - `generated/headers/packages/<CORE>/` has the
-package's layout. A Zephyr build uses `TELINK_TOOLCHAIN_PATH_ZEPHYR`
+output over them as is. A Zephyr build uses `TELINK_TOOLCHAIN_PATH_ZEPHYR`
 when it is set.
 
 `export-sdk` (`sdk/sdk_export.py`, its docstring lists the steps) packs
@@ -294,7 +322,7 @@ by default), at the version in this checkout's `version.yaml`: tracked files
 only, no mcu or module package (they install separately), no Kconfig files
 the build parses (an SDK uses the parsed copies its MCU package ships), none
 of what only an SRC uses (`SRC_ONLY_PATHS`: `.gitlab-ci.yml`, `.gitmodules`,
-`.pre-commit-config.yaml`, `docs/`, `tests/`, `scripts/ci/`, `release.py`,
+`.pre-commit-config.yaml`, `docs/`, `tests/`, `scripts/ci/`, `scripts/release/`, `release.py`,
 `git_export.py`, `mcu_build.sh`, `mcu_discovery.py`, `mcu_export.py`,
 `sdk_export.py` - so in an SDK `export-*`, `publish-*` and `version` say
 they need an SRC), a `west.yml` without the projects only reachable inside
@@ -305,6 +333,21 @@ cmake (link the prebuilt libraries instead of building them) and for the
 installers. Flags: `--path`, `--name` (default `unisdk`), `--force`.
 
 Selection, versions and publishing are described in "Publishing" below.
+
+### Preparing a release
+
+```bash
+python scripts/release/prepare_sdk.py --dry-run        # the SDK itself
+python scripts/release/prepare_packages.py --dry-run   # MCU cores and modules from .gitmodules
+```
+
+Without `--dry-run`, each exports what changed since the last `v<version>`
+its package repo has and stages it in a clone of its package repo (`--out`, default
+`../release/`), on branch `release-v<version>`. Nothing is committed, tagged
+or pushed, in the package repos or the sources: version bumps stay as
+uncommitted edits. Run the SDK first, as the cores lock to its version.
+Components never released before need `--new NAME`. The scripts' docstrings
+list the steps.
 
 ### Install
 
@@ -321,7 +364,7 @@ resolution.
 
 **mcu** (`mcu/mcu_install.py`) - the archive is copied into
 `packages/<CORE>/` as is (minus `manifest.yaml`). cmake's SDK mode uses its
-`kconfig/<SERIES>/[<BOARD>/]` and links its `libraries/*.a`.
+`soc/<SERIES>/[cpu/<CPU>/]kconfig/` and links its `libraries/*.a`.
 Nothing needs regenerating: `packages/Kconfig.mcu` picks up the package's
 `Kconfig.core`, so the new SoC series/boards show up in the menus at once.
 
@@ -355,6 +398,32 @@ For mcu and module installs:
 
 The archive is extracted to a throwaway temp directory and discarded once
 installed.
+
+### A source checkout's own modules
+
+```bash
+python scripts/tlkpkg/registry_client.py fetch-module-deps
+python scripts/tlkpkg/registry_client.py fetch-module-deps --module FlashDB mbedtls --dry-run
+```
+
+In an SDK source checkout (SRC) each `modules/<module>/` is a git submodule
+holding the port only, so the git dependencies of its `tlkpkg.yaml` (the
+upstream library in `repo/`, ...) are missing until fetched.
+`fetch-module-deps` (`modules/module_install.py`, `fetch_src_dependencies()`)
+clones each one at its pinned `rev` into `modules/<module>/<path>/`, the
+same way `install-module` does for an installed module, for every module with
+a `tlkpkg.yaml` (narrow with `--module`, leave out with `--skip`).
+
+- A dependency directory that already has content is kept; a checkout not at
+  the pinned `rev` gets a warning (delete it and run again to re-clone).
+- An empty `modules/<module>/` is a submodule not checked out yet - the
+  command says so (`git submodule update --init modules/<module>`).
+- A registry dependency on a module that isn't in `modules/` (e.g. `ble_host`
+  on `ble_controller`) is reported, not fetched.
+
+It runs only in a source checkout (`version.yaml` `type: SRC`). An exported
+SDK has no modules of its own: they are installed into the application
+project with `install-module`.
 
 ### Installed packages
 
@@ -444,10 +513,12 @@ Scaffolds `<location>/<name>/` as a standalone application project:
 - a self-contained `Makefile` - `make config`/`make build` run from
   *inside this project*, with no `APP=<path>`/`BUILD_DIR=<path>` juggling
   needed (unlike driving the SDK's own top-level `Makefile` against
-  something outside its tree - see "Install" above). It always builds `.`
-  into its own `build/`. `SDK_DIR ?= <sdk_root>` is the only SDK
-  reference (passed to CMake as `CMAKE_PREFIX_PATH`); the VS Code extension
-  rewrites it when another SDK is selected. Also passes
+  something outside its tree - see "Install" above). It has the project's
+  settings - the chip, and what runs on it: `APP ?= .`, or `APP_<CPU> ?=` per
+  CPU core ("Multi-core projects" below) - and hands every target to
+  the SDK's own `Makefile`, with the project's `build/`. `SDK_DIR ?= <sdk_root>`
+  is the only SDK reference; the VS Code extension
+  rewrites it when another SDK is selected. The SDK's `Makefile` passes
   `-DPython3_EXECUTABLE=<SDK_DIR>/.venv/...`
   explicitly when that venv exists, rather than relying on
   `cmake/modules/python.cmake`'s `VIRTUAL_ENV`-env-var-based discovery -
@@ -455,8 +526,7 @@ Scaffolds `<location>/<name>/` as a standalone application project:
   (e.g. a system Python without `kconfiglib`, producing a bare "SOC/BOARD
   validation failed:" cmake error with no further detail) in any shell that
   never activated the venv. `make cmake`/`make build` work the same way
-  regardless of terminal activation state now. The SDK's own top-level
-  `Makefile` got the identical fix. Likewise `SOC ?=`/`BOARD ?=` bake in `--soc`/`--board` if
+  regardless of terminal activation state now. Likewise `SOC_SERIES ?=`/`SOC ?=`/`BOARD ?=` bake in `--soc`/`--board` if
   given (empty otherwise) - these only take effect once `make cmake`/`make
   config` runs, which passes them to cmake as `-DSOC=`/`-DBOARD=` and from
   there to `scripts/generators/chip_config_gen.py`. That script (not this one)
@@ -508,6 +578,114 @@ dependencies:
 The VS Code extension's **+ New Project** wizard drives both this script
 and `list_samples.py` (for its "Sample" vs "Custom" step) - see
 [../../vscode-extension/README.md](../../vscode-extension/README.md).
+
+### Multi-core projects
+
+```bash
+python scripts/tlkpkg/new_project.py --name my_app --location G:\Telink --sdk-root . --cores D25=gpio_demo,N22
+python scripts/tlkpkg/multicore.py cpus --sdk-root .          # CPU cores the SDK knows, their SoC series, which are masters
+python scripts/tlkpkg/multicore.py merge --build-dir build    # = `make merged` without building first
+```
+
+A multi-core SoC (e.g. TL322X: a D25 and an N22) runs a separate image on
+each core. A project for it is one project with an application per core; the
+orchestrator (`cmake/modules/orchestrator.cmake`) makes all the images in one
+`build/`:
+
+```
+my_app/
+  Makefile                SOC_SERIES/SOC/BOARD and APP_<CPU> - what each core runs
+  d25/  n22/              the cores' applications: CMakeLists.txt, sources, prj.conf, modules/
+  build/                  chip.config, build.config - shared by the cores
+  build/D25/  build/N22/  each core's build and image
+  build/merged.bin        `make merged`: the images at their place in the flash, gaps filled with 0xFF
+```
+
+- **What a core runs**: `APP_<CPU> ?=` a folder with a `CMakeLists.txt`, or
+  `none`. The same for the SDK's samples: `make cmake APP_D25=samples/pm_demo
+  APP_N22=none`. Both are applied by `make cmake`. `--cores` lists the cores
+  with an application, each copied from a sample (`D25=gpio_demo`) or blank;
+  the others get `none`.
+- **`none`**: the core is on and runs the SDK's service
+  (`system/multicore/service`), which only sleeps, so it doesn't keep the
+  other core from working. With PM it sleeps through `tlk_pm_sleep()`: the
+  N22 service (always has PM) tells the D25 that it's idle, so the D25's
+  application may put the chip to sleep; the D25 service has PM when the N22's
+  application has it, and sleeps the chip whenever that is idle. It uses deep
+  retention or suspend if they are enabled, and keeps the N22 powered in a
+  suspend (`TLK_PM_N22_SUSPEND_KEEP`) so its application goes on. Without PM,
+  or when a sleep is refused, it waits in WFI.
+- **Off**: a slave core without `TLK_CPU_<CPU>` in `build.config` is neither
+  built nor started. `APP_<CPU>`, `none` included, turns it on.
+- **Merged image**: `multicore.py merge` puts each core's image at its load
+  address from the `.elf` and refuses overlapping ones.
+- An older multi-core project (a project per core and `tlkpkg-project.yaml`):
+  `add_makefile.py --force` writes the Makefile that builds its core folders
+  this way. Set SOC/BOARD in it again.
+- **Per-core code (experimental)**: in a file built for both cores,
+  `TL322X_D25`/`TL322X_N22` before a definition keeps it in that core's image
+  only (`packages/TL322X/soc/TL322X/CMakeLists.txt`).
+
+**CPU cores of a SoC series**: a single-core package sets its core in its
+`Kconfig.core`, a multi-core one sets `TLK_MULTICORE` there instead (declared in
+`packages/Kconfig.mcu`):
+
+```
+config TLK_CPU
+    string
+    default "D25" if TLK_CORE_TL321X
+```
+
+A multi-core series' `soc/<SERIES>/Kconfig.build` has a menu per core, a slave
+switched on by `TLK_CPU_<CPU>`; the orchestrator (`cmake/modules/orchestrator.cmake`)
+builds each core in `build/<CPU>`. A new kind of core needs its flags in
+`common/cpu_settings.json`. Each core has its own library
+(`telink-unisdk-<SERIES>-<CPU>`), and the MCU export builds every core of
+the series.
+
+**Property and register YAML** (`cmake/modules/yaml_helper.cmake`): a file of
+the same name is merged through these levels, each one adding to and
+overriding the one before (dicts key by key, other values replaced):
+
+1. `packages/<CORE>/properties|registers/` - the whole package
+2. `packages/<CORE>/cpu/<CPU>/...` - one CPU core of the package
+3. `packages/<CORE>/soc/<SERIES>/...` - one SoC series
+4. `packages/<CORE>/soc/<SERIES>/cpu/<CPU>/...` - one CPU core of the SoC series
+
+A value a core has of its own (level 2) is changed for a series at level 4:
+level 3 would change it for all the series' cores. The headers are generated
+per series, in two places - an exported package has them at the same ones:
+
+- `soc/<SERIES>/cpu/<CPU>/properties|registers/` - a file a CPU core level
+  (2 or 4) has, merged with the package and series ones;
+- `soc/<SERIES>/properties|registers/` - a file no CPU core level has: the
+  same for every core of the series.
+
+The include paths take `soc/<SERIES>/cpu/<CPU>/` first. The Kconfig
+properties cache merges the files the same way, and the parsed Kconfig goes
+to `soc/<SERIES>/cpu/<CPU>/kconfig/` for a core with property files of its
+own, to `soc/<SERIES>/kconfig/` otherwise. Boards have no properties. A
+single-core package just has no `cpu/`.
+
+**What a core has** is said by its properties: a peripheral only some cores
+(or packages) have says `supported: true` in its property file, and its
+Kconfig template keeps its entries in an `if {key}` ... `endif` block -
+dropped when the key is false or missing (`scripts/parsers/parse_kconfig.py`):
+
+```
+if {plic.supported}
+
+menuconfig TLK_PLIC
+    bool "PLIC"
+...
+endif # plic.supported
+```
+
+So the N22 has no PLIC symbols and the D25 no CLIC ones: they can't be
+selected, and including `tlk_plic.h` on the N22 fails - its
+`properties/tlk_plic.h` isn't generated. The same for `mailbox`
+(the Multi-core menu) and `cpu.yaml`'s remote drivers (`cpu.remote_gpio: true`
+makes the core's tlk_gpio go to the other core).
 
 ### Add Makefile
 

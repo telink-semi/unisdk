@@ -25,6 +25,11 @@ if(LINKER_OPTS)
     json_to_list(${LINKER_OPTS} LINKER_OPTS_LIST)
 endif()
 
+# The CPU flags (TLK_CPU_FLAGS, compiler.cmake): the link needs the same ones as the compiles.
+if(TLK_CPU_FLAGS)
+    list(APPEND LINKER_OPTS_LIST ${TLK_CPU_FLAGS})
+endif()
+
 # Apply toolchain-specific extra flags (e.g. -march/-mabi for the hardware-FPU
 # toolchain variant) after the JSON-based options, so they override the ABI
 # implied by -mcpu there. The linker driver invocation needs the same flags as
@@ -37,10 +42,17 @@ endif()
 # Macros from this header are needed for common linker script.
 
 if(CONFIG_TLK_CORE)
+    # tlk_chip.h of this CPU or of the SoC series (yaml_helper.cmake), searched in this order
     if(NOT IS_SDK_MODE)
-        set(CHIP_H ${GENERATED_HEADERS_BASE_DIR}/packages/${CONFIG_TLK_CORE}/properties/tlk_chip.h)
+        set(CHIP_H ${properties_chip_HEADER})
     else()
-        set(CHIP_H ${TELINK_BASE}/packages/${CONFIG_TLK_CORE}/properties/tlk_chip.h)
+        foreach(level_dir soc/${CONFIG_TLK_SOC_SERIES}/${CONFIG_TLK_CPU} soc/${CONFIG_TLK_SOC_SERIES})
+            set(CHIP_H ${TELINK_BASE}/packages/${CONFIG_TLK_CORE}/${level_dir}/properties/tlk_chip.h)
+
+            if(EXISTS ${CHIP_H})
+                break()
+            endif()
+        endforeach()
     endif()
 
     message(STATUS "Detected Chip Header: ${CHIP_H}")

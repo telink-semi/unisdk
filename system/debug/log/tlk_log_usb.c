@@ -2,6 +2,7 @@
 #include "common/include/tlk_utils.h"
 #include "include/tlk_mtimer.h"
 #include "properties/tlk_mtimer.h"
+#include "system/osal/tlk_osal_priv.h"
 #include "tlk_log.h"
 #include "tusb.h"
 
@@ -148,7 +149,16 @@ void tlk_debug_log_write(const char* buf, size_t len)
             break; // host is gone or stopped reading, the rest of the line is dropped
         }
 
+#if TLK_IS_ENABLED(CONFIG_TLK_OS)
+        // TX FIFO is full: the USB device task completes the transfer, wait a tick if possible
+        if (!tlk_osal_priv_can_block())
+        {
+            break;
+        }
+        TLK_OSAL_PRIV_DELAY(1);
+#else
         tud_task(); // TX FIFO is full: process the USB events, so the transfer completes
+#endif
     }
 
     tud_cdc_write_flush(); // flush in the loop does nothing while the previous transfer is busy

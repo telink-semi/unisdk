@@ -1,0 +1,31 @@
+menu "BLE HID keyboard sample configuration"
+
+config TLK_HID_KEYBOARD_TEXT_ENTER
+    bool "Press Enter after the test text"
+    default y
+
+config TLK_HID_KEYBOARD_KEY_INTERVAL_MS
+    int "Delay between key reports, ms"
+    range 10 200
+    default 20
+
+choice TLK_HID_KEYBOARD_SLEEP_MODE
+    prompt "Sleep mode between BLE events"
+    depends on TLK_PM
+    default TLK_HID_KEYBOARD_SLEEP_DEEP_RETENTION if TLK_PM_RAM_RETENTION_ENABLE
+    default TLK_HID_KEYBOARD_SLEEP_SUSPEND
+    help
+        Only the selected mode is used, so each one can be tested on its own:
+        an idle window too short for it is not slept through.
+
+config TLK_HID_KEYBOARD_SLEEP_DEEP_RETENTION
+    bool "Deep retention"
+    depends on TLK_PM_RAM_RETENTION_ENABLE
+
+config TLK_HID_KEYBOARD_SLEEP_SUSPEND
+    bool "Suspend"
+    depends on TLK_PM_SUSPEND
+
+endchoice
+
+endmenu

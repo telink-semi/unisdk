@@ -9,7 +9,10 @@ if !TLK_TASK_PLANNER && !TLK_SOFTWARE_TIMERS
 config TLK_API_SLEEP
     bool "Enable sleep API"
     select TLK_MTIMER
-    select TLK_MTIMER_IRQ
+    select TLK_MTIMER_IRQ if !TLK_OS_USES_MTIMER
+    help
+      Enable tlk_api_sleep(). Without an OS it sleeps through the PM (if enabled) or waits for the
+      MTIMER interrupt. Under an OS it delays the calling task; the tickless idle does the PM.
 
 endif # !TLK_TASK_PLANNER && !TLK_SOFTWARE_TIMERS
 

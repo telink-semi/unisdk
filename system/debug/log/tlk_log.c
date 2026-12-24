@@ -3,6 +3,7 @@
 #include "core/include/tlk_core.h"
 #include "core/include/tlk_mtimer.h"
 #include "properties/tlk_mtimer.h"
+#include "system/osal/tlk_osal_priv.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -78,14 +79,49 @@ __attribute__((section(
 
 volatile bool tlk_debug_log_is_panic = false;
 
+#else
+
+#define tlk_debug_log_panic_im_buf tlk_debug_log_im_buf
+#define tlk_debug_log_is_panic     false
+
 #endif
+
+#if TLK_IS_ENABLED(CONFIG_TLK_OS)
+
+// Serializes the output: formatting into tlk_debug_log_im_buf and writing it to the interface
+// (immediate logs and queue flushes). Panic logs don't take it.
+static TLK_OSAL_PRIV_MUTEX_DEFINE(tlk_debug_log_mutex);
+
+#if TLK_IS_ENABLED(CONFIG_TLK_DEBUG_LOG_PRIO_QUEUED)
+// Given on every queued message, wakes the log task
+static TLK_OSAL_PRIV_SEMAPHORE_DEFINE(tlk_debug_log_wake);
+#endif
+
+#endif
+
+// Not for ISRs: may block on the OS. Skipped by the panic log: it runs with interrupts disabled
+// (nothing else runs, so the flag can't change between lock and unlock of the same call) and
+// may have interrupted the mutex holder.
+static void tlk_debug_log_lock(void)
+{
+    if (!tlk_debug_log_is_panic)
+    {
+        TLK_OSAL_PRIV_MUTEX_TAKE(tlk_debug_log_mutex, TLK_OSAL_MAX_DELAY);
+    }
+}
+
+static void tlk_debug_log_unlock(void)
+{
+    if (!tlk_debug_log_is_panic)
+    {
+        TLK_OSAL_PRIV_MUTEX_GIVE(tlk_debug_log_mutex);
+    }
+}
 
 static char* tlk_debug_log_get_im_buf(void)
 {
-#if TLK_IS_ENABLED(CONFIG_TLK_DEBUG_LOG_PANIC)
     if (tlk_debug_log_is_panic)
         return tlk_debug_log_panic_im_buf;
-#endif
 
     return tlk_debug_log_im_buf;
 }
@@ -204,6 +240,8 @@ static tlk_log_event_t* tlk_debug_log_event_w_request(void)
 static void tlk_debug_log_event_w_commit(tlk_log_event_t* e)
 {
     __atomic_store_n(&e->state, TLK_LOG_SLOT_READY, __ATOMIC_RELEASE);
+
+    TLK_OSAL_PRIV_SEMAPHORE_GIVE(tlk_debug_log_wake);
 }
 
 static tlk_log_event_t* tlk_debug_log_event_r_request(void)
@@ -279,6 +317,8 @@ void tlk_debug_log_queue_flush(void)
     tlk_log_event_t* e;
     char*            im_buf = tlk_debug_log_get_im_buf();
 
+    tlk_debug_log_lock();
+
     // For each available message in queue
     while ((e = tlk_debug_log_event_r_request()))
     {
@@ -349,6 +389,8 @@ void tlk_debug_log_queue_flush(void)
 
         tlk_debug_log_event_r_commit(e);
     }
+
+    tlk_debug_log_unlock();
 }
 
 #endif
@@ -375,11 +417,11 @@ void tlk_debug_log_isr(const tlk_log_t* log, tlk_log_level_t level, const char* 
 #if TLK_IS_ENABLED(CONFIG_TLK_DEBUG_LOG_PRIO_IMMEDIATE) ||                                         \
     TLK_IS_ENABLED(CONFIG_TLK_DEBUG_LOG_PANIC)
 
-void tlk_debug_vlog_blocking(const tlk_log_t* log, tlk_log_level_t level, const char* fmt,
-                             va_list ap)
+// Formats the message into im_buf, returns its length or -1
+static int tlk_debug_vlog_format(char* im_buf, const tlk_log_t* log, tlk_log_level_t level,
+                                 const char* fmt, va_list ap)
 {
     // 1) Prefix
-    char* im_buf = tlk_debug_log_get_im_buf();
 
     tlk_log_event_t e = {
         .mtime   = tlk_mtimer_get_mtime(),
@@ -393,13 +435,13 @@ void tlk_debug_vlog_blocking(const tlk_log_t* log, tlk_log_level_t level, const 
     const int max_text_len = offset + CONFIG_TLK_DEBUG_LOG_BUFFER_SIZE - 1;
 
     if (offset < 0)
-        return;
+        return -1;
 
     // 2) Append formatted message
     int ret = vsnprintf(im_buf + offset, max_text_len - offset + 1, fmt, ap);
 
     if (ret < 0)
-        return;
+        return -1;
 
     offset += ret;
 
@@ -411,7 +453,7 @@ void tlk_debug_vlog_blocking(const tlk_log_t* log, tlk_log_level_t level, const 
 
         if (chars_taken < 0)
         {
-            return;
+            return -1;
         }
 
         offset = max_text_len;
@@ -421,8 +463,23 @@ void tlk_debug_vlog_blocking(const tlk_log_t* log, tlk_log_level_t level, const 
     im_buf[offset++] = '\r';
     im_buf[offset++] = '\n';
 
-    // 4) Blocking output
-    tlk_debug_log_write(im_buf, offset);
+    return offset;
+}
+
+void tlk_debug_vlog_blocking(const tlk_log_t* log, tlk_log_level_t level, const char* fmt,
+                             va_list ap)
+{
+    tlk_debug_log_lock();
+
+    char* im_buf = tlk_debug_log_get_im_buf();
+    int   len    = tlk_debug_vlog_format(im_buf, log, level, fmt, ap);
+
+    if (len > 0)
+    {
+        tlk_debug_log_write(im_buf, len);
+    }
+
+    tlk_debug_log_unlock();
 }
 
 void tlk_debug_log_blocking(const tlk_log_t* log, tlk_log_level_t level, const char* fmt, ...)
@@ -444,6 +501,7 @@ void tlk_debug_log_hexdump(const tlk_log_t* log, tlk_log_level_t level, const vo
     const uint8_t* bytes = (const uint8_t*) data;
     char           line[100];
 
+    // Each line is a separate message, so other tasks' logs may get between the lines
     for (uint32_t i = 0; i < len; i += 16)
     {
         int off = snprintf(line, sizeof(line), "%04X: ", (unsigned int) i);
@@ -487,6 +545,8 @@ void tlk_debug_log_panic(const tlk_log_t* log, const char* fmt, ...)
 
     tlk_debug_log_is_panic = true;
 
+    // The log locks are skipped while the flag is set
+
 #if TLK_IS_ENABLED(CONFIG_TLK_DEBUG_LOG_PRIO_QUEUED)
     tlk_debug_log_queue_flush();
 #endif
@@ -504,7 +564,23 @@ void tlk_debug_log_panic(const tlk_log_t* log, const char* fmt, ...)
 
 #if TLK_IS_ENABLED(CONFIG_TLK_DEBUG_LOG_PRIO_QUEUED)
 
-#if TLK_IS_ENABLED(CONFIG_TLK_TASK_PLANNER_MODE_LOOP)
+#if TLK_IS_ENABLED(CONFIG_TLK_OS)
+
+TLK_OSAL_PRIV_TASK_DEFINE(tlk_log_task, CONFIG_TLK_DEBUG_LOG_TASK_STACK_SIZE);
+
+static void tlk_debug_log_task_entry(void* arg)
+{
+    (void) arg;
+
+    for (;;)
+    {
+        // One give may stand for several messages: the flush sends all of them
+        TLK_OSAL_PRIV_SEMAPHORE_TAKE(tlk_debug_log_wake, TLK_OSAL_MAX_DELAY);
+        tlk_debug_log_queue_flush();
+    }
+}
+
+#elif TLK_IS_ENABLED(CONFIG_TLK_TASK_PLANNER_MODE_LOOP)
 
 #include "common/include/tlk_loop.h"
 
@@ -525,3 +601,14 @@ TASK_SPAWN(log_task, tlk_debug_log_task)
 #endif
 
 #endif
+
+TLK_OSAL_PRIV_INIT(tlk_debug_log)
+{
+    TLK_OSAL_PRIV_MUTEX_ASSIGN(tlk_debug_log_mutex);
+
+#if TLK_IS_ENABLED(CONFIG_TLK_DEBUG_LOG_PRIO_QUEUED) && TLK_IS_ENABLED(CONFIG_TLK_OS)
+    TLK_OSAL_PRIV_SEMAPHORE_ASSIGN(tlk_debug_log_wake);
+    TLK_OSAL_PRIV_TASK_CREATE(
+        tlk_log_task, tlk_debug_log_task_entry, NULL, CONFIG_TLK_DEBUG_LOG_TASK_PRIORITY);
+#endif
+}

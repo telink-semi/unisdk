@@ -1,5 +1,11 @@
+#include "core/include/tlk_core.h"
 #include "system/debug/log/tlk_log.h"
 #include "tusb.h"
+
+#if TLK_IS_ENABLED(CONFIG_TLK_FREERTOS_KERNEL)
+#include <FreeRTOS.h>
+#include <task.h>
+#endif
 
 TLK_LOG_CREATE(usb_demo, "USB_DEMO");
 
@@ -116,9 +122,33 @@ void cdc_task(void);
 //--------------------------------------------------------------------+
 // Main
 //--------------------------------------------------------------------+
+#if TLK_IS_ENABLED(CONFIG_TLK_FREERTOS_KERNEL)
+
+static void cdc_app_task(void* arg)
+{
+    (void) arg;
+
+    for (;;)
+    {
+        cdc_task();
+        vTaskDelay(1);
+    }
+}
+
 int main(void)
 {
-    tusb_init(); // Initialize USB Device Stack
+    xTaskCreate(cdc_app_task, "cdc", 1024 / sizeof(StackType_t), NULL, tskIDLE_PRIORITY + 1, NULL);
+    vTaskStartScheduler();
+
+    return 0;
+}
+
+#else
+
+int main(void)
+{
+    tusb_init();
+    tlk_core_interrupt_enable();
 
     while (1)
     {
@@ -128,6 +158,8 @@ int main(void)
 
     return 0;
 }
+
+#endif
 
 //--------------------------------------------------------------------+
 // CDC Application Task

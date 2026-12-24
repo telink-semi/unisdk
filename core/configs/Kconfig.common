@@ -1,0 +1,23 @@
+config TLK_BINARY_SIGNATURE_ADDRESS
+    hex
+    default 0x100
+
+config TLK_BINARY_SIGNATURE_CORE_NAME_SIZE
+    int
+    default 16
+
+config TLK_BINARY_SIGNATURE_SOC_NAME_SIZE
+    int
+    default 16
+
+config TLK_BINARY_SIGNATURE_SOC_CASE_NAME_SIZE
+    int
+    default 16
+
+config TLK_BINARY_SIGNATURE_SDK_VERSION_SIZE
+    int
+    default 48
+
+config TLK_BINARY_SIGNATURE_APP_VERSION_SIZE
+    int
+    default 48

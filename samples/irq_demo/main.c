@@ -3,7 +3,7 @@
 #include "core/include/tlk_core.h"
 #include "core/include/tlk_mtimer.h"
 #include "core/include/tlk_plic.h"
-#include "core/include/tlk_plic_sw.h"
+#include "core/include/tlk_swi.h"
 #include "core/include/tlk_uart.h"
 #include "properties/tlk_plic.h"
 #include <stdio.h>
@@ -66,10 +66,10 @@ static void tlk_sample_msi_handler(void)
     tlk_log_depth++;
 
     tlk_print("\n");
-    tlk_sample_log("Enter PLIC_SW (MSI)");
+    tlk_sample_log("Enter SWI (MSI)");
     tlk_sample_log_mie();
 
-#if TLK_IS_ENABLED(CONFIG_TLK_IRQ_DEMO_IRQ_BASE_PLIC_SW)
+#if TLK_IS_ENABLED(CONFIG_TLK_IRQ_DEMO_IRQ_BASE_SWI)
 
     tlk_print("\n");
     tlk_sample_log("Pending MTIMER (MTI)");
@@ -85,7 +85,7 @@ static void tlk_sample_msi_handler(void)
 
 #endif
 
-    tlk_sample_log("Leave PLIC_SW (MSI)");
+    tlk_sample_log("Leave SWI (MSI)");
     tlk_log_depth--;
 }
 
@@ -100,8 +100,8 @@ static void tlk_sample_mti_handler(void)
 #if TLK_IS_ENABLED(CONFIG_TLK_IRQ_DEMO_IRQ_BASE_MTIMER)
 
     tlk_print("\n");
-    tlk_sample_log("Pending PLIC_SW (MSI)");
-    tlk_plic_sw_set_pending();
+    tlk_sample_log("Pending SWI (MSI)");
+    tlk_swi_set_pending();
 
     tlk_print("\n");
     tlk_sample_log("Pending PLIC low (MEI)");
@@ -140,8 +140,8 @@ static void tlk_sample_mei_low_isr(void)
         processed = 1;
 
         tlk_print("\n");
-        tlk_sample_log("Pending PLIC_SW (MSI)");
-        tlk_plic_sw_set_pending();
+        tlk_sample_log("Pending SWI (MSI)");
+        tlk_swi_set_pending();
 
         tlk_print("\n");
         tlk_sample_log("Pending MTIMER (MTI)");
@@ -182,8 +182,8 @@ static void tlk_sample_mei_high_isr(void)
         processed = 1;
 
         tlk_print("\n");
-        tlk_sample_log("Pending PLIC_SW (MSI)");
-        tlk_plic_sw_set_pending();
+        tlk_sample_log("Pending SWI (MSI)");
+        tlk_swi_set_pending();
 
         tlk_print("\n");
         tlk_sample_log("Pending MTIMER (MTI)");
@@ -209,8 +209,8 @@ TLK_PLIC_ISR_REGISTER(tlk_sample_mei_high_isr, TLK_SAMPLE_PLIC_SRC_HIGH)
 int main(void)
 {
     // MSI Configuration
-    tlk_plic_sw_interrupt_enable();
-    tlk_plic_sw_register_callback(tlk_sample_msi_handler);
+    tlk_swi_interrupt_enable();
+    tlk_swi_register_callback(tlk_sample_msi_handler);
 
     // MTI Configuration
     tlk_mtimer_irq_register_callback(tlk_sample_mti_handler);
@@ -237,10 +237,10 @@ int main(void)
     // Demo starting
     tlk_sample_log("IRQ nesting sample started");
 
-#if TLK_IS_ENABLED(CONFIG_TLK_IRQ_DEMO_IRQ_BASE_PLIC_SW)
+#if TLK_IS_ENABLED(CONFIG_TLK_IRQ_DEMO_IRQ_BASE_SWI)
 
-    tlk_sample_log("\nMAIN: Panding PLIC_SW (MSI)");
-    tlk_plic_sw_set_pending();
+    tlk_sample_log("\nMAIN: Panding SWI (MSI)");
+    tlk_swi_set_pending();
 
 #elif TLK_IS_ENABLED(CONFIG_TLK_IRQ_DEMO_IRQ_BASE_MTIMER)
 

@@ -1,0 +1,8 @@
+menu "TRAP"
+
+config TLK_TRAP_ECALL_NEST
+    bool "Enable nesting into the ecall exception"
+    depends on !TLK_OS_USES_ECALL
+    depends on !TLK_OS || TLK_OS_HAS_IRQ_NESTING
+
+endmenu

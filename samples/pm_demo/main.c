@@ -22,6 +22,13 @@
  *
  *******************************************************************************************************/
 
+/*
+ * Board setup, required with CONFIG_TLK_PM_DEMO_ENABLE_GPIO_INPUT:
+ * The key matrix must stay powered during the sleep. It can't be fed from a GPIO output: the pad
+ * voltage isn't stable during the sleep (and the pin would leak current), so a key press may not
+ * wake the chip. Connect KEY_2 (KEY3 on the board markup) to VBAT on the back side of the board.
+ */
+
 #include "api/include/tlk_sleep.h"
 #include "api/include/tlk_time.h"
 #include "common/include/tlk_utils.h"
@@ -29,6 +36,8 @@
 #if TLK_IS_ENABLED(CONFIG_TLK_PM_DEMO_ENABLE_GPIO_INPUT)
 #include "core/include/tlk_gpio.h"
 #include "core/include/tlk_pm.h"
+
+#pragma message("Connect KEY_2 (KEY3 on the board) to VBAT, see the top of main.c")
 #endif
 
 #if TLK_IS_ENABLED(CONFIG_TLK_PM_DEMO_ENABLE_LED)
@@ -76,14 +85,14 @@ int main(void)
 
 #endif
 
+#if TLK_IS_ENABLED(CONFIG_TLK_PM_DEMO_ENABLE_GPIO_INPUT)
+    tlk_pm_set_gpio_wakeup(PINMUX_KEY_0_PORT, PINMUX_KEY_0_PIN, TLK_PM_GPIO_WAKEUP_LEVEL_HIGH);
+    tlk_gpio_configure(PINMUX_KEY_0_PORT, PINMUX_KEY_0_PIN, TLK_GPIO_INPUT_PULL_DOWN);
+#endif
+
     while (1)
     {
         tlk_api_time_delay(TLK_SEC_TO_US(1));
-
-#if TLK_IS_ENABLED(CONFIG_TLK_PM_DEMO_ENABLE_GPIO_INPUT)
-        tlk_pm_set_gpio_wakeup(TLK_GPIO_PORT_C, TLK_GPIO_PIN_4, TLK_PM_GPIO_WAKEUP_LEVEL_HIGH);
-        tlk_gpio_configure(TLK_GPIO_PORT_C, TLK_GPIO_PIN_4, TLK_GPIO_INPUT_PULL_DOWN);
-#endif
 
         /*
          * If GPIO is enabled, it will not enter deep sleep mode; instead, it will enter a suspend

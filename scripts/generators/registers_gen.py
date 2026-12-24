@@ -75,6 +75,8 @@ import logging
 import sys
 from pathlib import Path
 
+from benedict.core import merge
+
 try:
     from scripts.readers.yaml_reader import YamlReader
 except ModuleNotFoundError:
@@ -600,24 +602,30 @@ def process_data(raw: dict) -> list[str]:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit(1)
+    if len(sys.argv) < 3:
+        sys.exit("Usage: registers_gen.py <input.yaml>... <output.h>")
     
     logging.basicConfig(
         format="[%(levelname)s] %(funcName)s in %(filename)s:%(lineno)d: %(message)s",
     )
 
-    input_file = sys.argv[1]
-    output_file = sys.argv[2]
+    input_files = sys.argv[1:-1]
+    output_file = sys.argv[-1]
 
     output_filename = Path(output_file).stem
     guard = f"TLK_{output_filename.upper()}_REGISTERS_H_"
 
-    raw = YamlReader(input_file).data
+    # Each input file is merged into the ones before it
+    raw = {}
+    for input_file in input_files:
+        merge(raw, YamlReader(input_file).data)
 
     lines = process_data(raw)
 
-    with open(output_file, 'w') as f:
-        f.write("\n".join(lines))
+    # Only if it changed: the header is shared by the CPUs' builds
+    content = "\n".join(lines)
+    output_path = Path(output_file)
+    if not output_path.is_file() or output_path.read_text() != content:
+        output_path.write_text(content)
 
     logger.info(f"Generated: {output_file}")

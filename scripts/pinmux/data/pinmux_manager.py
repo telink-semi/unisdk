@@ -32,11 +32,8 @@ class PinmuxManager:
         self.current_pinmux.validate(self.context)
 
     def read(self) -> None:
-        chip_config_path = self.path_manager.build_dir / "chip.config"
-        build_config_path = self.path_manager.build_dir / "build.config"
-
-        self.chip_config = ConfigReader(chip_config_path)
-        self.build_config = ConfigReader(build_config_path)
+        self.chip_config = ConfigReader(self.path_manager.chip_config)
+        self.build_config = ConfigReader(self.path_manager.build_config)
 
         self.context = PinmuxContext(self.path_manager, self.chip_config, self.build_config)
 

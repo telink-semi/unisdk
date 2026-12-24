@@ -16,8 +16,6 @@ enum tlk_irq_priority
     TLK_IRQ_PRI_LEV3,
 };
 
-typedef void (*tlk_func_isr_t)(void);
-
 /**
  * @brief Enables a specific interrupt source.
  *
@@ -35,6 +33,15 @@ void tlk_plic_interrupt_enable(uint32_t src);
  * @return None.
  */
 void tlk_plic_interrupt_disable(uint32_t src);
+
+/**
+ * @brief Checks whether a specific interrupt source is enabled.
+ *
+ * @param src The interrupt source ID to be checked.
+ *
+ * @return true if the source is enabled, false otherwise.
+ */
+bool tlk_plic_interrupt_is_enabled(uint32_t src);
 
 /**
  * @brief Sets the priority level for a specific interrupt source.
@@ -147,7 +154,7 @@ bool tlk_plic_is_in_isr(void);
  * @param src   Interrupt number.
  * @return      None.
  */
-void tlk_plic_isr(tlk_func_isr_t func, uint32_t src);
+void tlk_plic_isr(tlk_isr_func_t func, uint32_t src);
 #endif
 
 extern volatile uint8_t tlk_plic_nesting_counter;

@@ -13,6 +13,11 @@
 config TLK_CORE
     string
 
+# y if the SoC series family has several CPU cores: each package's Kconfig.core sets it.
+# A single-core one sets its TLK_CPU there instead.
+config TLK_MULTICORE
+    bool
+
 choice TLK_SOC_SERIES_CHOICE
     prompt "SoC Series"
     # Set the type here, so the choice is valid even with no packages.
@@ -31,7 +36,7 @@ config TLK_TOOLCHAIN
 config TLK_TOOLCHAIN_ZEPHYR
     string
 
-# Placed between the two choices only for menu order:
+# Placed between the choices only for menu order:
 # "SoC Series" -> "SoC" -> "Board".
 # The "SoC" choice (with prompt) is in each soc/<SERIES>/Kconfig.
 # Package choice blocks have no prompt, so they do not add menu

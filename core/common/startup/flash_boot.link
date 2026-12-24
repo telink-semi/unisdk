@@ -113,13 +113,13 @@ PROVIDE(NDS_SAG_LMA_FLASH_END                = NDS_SAG_LMA_FLASH_USER_STORAGE_BE
 
 ENTRY(_RESET_ENTRY)
 
-/* Generate a link error if heap and stack don't fit into RAM_RETENTION */
-#ifndef CONFIG_TLK_MEMORY_HEAP_SIZE
-#define CONFIG_TLK_MEMORY_HEAP_SIZE 0
+#if defined(CONFIG_TLK_MEMORY_HEAP)
+_Heap_Size  = CONFIG_TLK_MEMORY_HEAP_SIZE * 1024;
+#else
+_Heap_Size  = 0;
 #endif
 
-_Heap_Size  = CONFIG_TLK_MEMORY_HEAP_SIZE * 1024;          /* required amount of heap  */
-
+/* TODO: check the truncation below */
 /* TL321X MCUboot requires a reduced stack to fit in 32K DLM. */
 #if defined(CONFIG_TLK_MCUBOOT_MODE_BOOTLOADER) && (UNISDK_CHIP_MEMORY_DRAM_SIZE <= 32)
 _Stack_Size = 9728;
@@ -127,10 +127,25 @@ _Stack_Size = 9728;
 _Stack_Size = CONFIG_TLK_MEMORY_STACK_SIZE * 1024;          /* required amount of stack */
 #endif
 
+#if defined(CONFIG_TLK_MEMORY_STACK_BOUNDS_CHECK)
+    #define TLK_STACK_TRAP_RESERVE 0x80
+#else
+    #define TLK_STACK_TRAP_RESERVE 0
+#endif
+
+/* The fatal exception handler stack: the end of DLM is very likely unused, notably with PM where
+   DLM holds only .noinit_nonret, and it is never the stack that has just overflowed */
+__tlk_fault_stack_top = (ORIGIN(RAM_DLM) + LENGTH(RAM_DLM)) & ~0xF;
+
 FLASH_PTR = ORIGIN(FLASH);
 
 SECTIONS
 {
+    /* Code and data of the other CPU core of a multi-core SoC (e.g. TL322X_N22 in a D25 image,
+     * packages/TL322X/soc/TL322X/CMakeLists.txt): dropped. A reference to it from what stays is a
+     * link error ("defined in discarded section"). */
+    /DISCARD/ : { *(.tlk_other_cpu) *(.tlk_other_cpu.*) }
+
 /*
  * XIP sections use identical VMA/LMA addresses.
  * RAM-loaded sections below use AT() to keep their load address in flash.
@@ -311,6 +326,10 @@ SECTIONS
 
     ._stack (NOLOAD) : ALIGN(16)
     {
+        /* Room for the trap entry frame: an overflow trap is taken with sp still at or above
+           the bound (the faulting sp update is not committed) and the trap entry pushes below it */
+        . = . + TLK_STACK_TRAP_RESERVE;
+        PROVIDE(_STACK_BOTTOM = .);
         . = . + _Stack_Size;
         PROVIDE(_STACK_TOP = .);
     } > RAM_DLM_IF_NON_RET
@@ -359,6 +378,7 @@ SECTIONS
         PROVIDE (__global_pointer$ = . + 0x800);
         PROVIDE(_DATA_VMA_START = .);
         *(.data .data.* .gnu.linkonce.d.*)
+        *(.retention_data .retention_data.*) /* Added to support TL322X development, to be removed */
         KEEP(*(.gnu.linkonce.d.*personality*))
         SORT(CONSTRUCTORS)
         *(.sdata .sdata.* .gnu.linkonce.s.*)
@@ -392,9 +412,21 @@ SECTIONS
 
     ._user_heap (NOLOAD) : ALIGN(16)
     {
+#if defined(CONFIG_TLK_MEMORY_HEAP)
+        /* Without the heap, the libgloss _sbrk() fails the link on it (malloc() without heap) */
         PROVIDE(_end = .);
+#endif
+        __tlk_heap_start = .;
+        KEEP(*(.user_heap .user_heap.*))
+        . = MAX(., __tlk_heap_start + _Heap_Size);
     } > RAM_DLM_IF_NON_RET
 }
+
+#if defined(CONFIG_TLK_MEMORY_HEAP) && defined(CONFIG_TLK_MEMORY_HEAP_GROWS)
+__tlk_heap_end = ORIGIN(RAM_DLM_IF_NON_RET) + LENGTH(RAM_DLM_IF_NON_RET);
+#else
+__tlk_heap_end = ADDR(._user_heap) + SIZEOF(._user_heap);
+#endif
 
 PROVIDE(BIN_SIZE = FLASH_PTR - ORIGIN(FLASH));
 PROVIDE(NDS_SAG_LMA_FLASH_BL = ALIGN(FLASH_PTR, 4K));
@@ -426,7 +458,8 @@ PROVIDE(NDS_SAG_LMA_FLASH_BL = ALIGN(FLASH_PTR, 4K));
         SIZEOF(.tasks_array) +
         SIZEOF(.data) +
         SIZEOF(.bss) +
-        SIZEOF(.noinit) <= LENGTH(RAM_ILM_RET), "RAM_ILM_RET overflow!")
+        SIZEOF(.noinit) +
+        SIZEOF(._user_heap) <= LENGTH(RAM_ILM_RET), "RAM_ILM_RET overflow!")
     ASSERT(
         SIZEOF(.noinit_nonret) <= LENGTH(RAM_DLM), "RAM_DLM overflow!")
 #else
@@ -441,6 +474,7 @@ PROVIDE(NDS_SAG_LMA_FLASH_BL = ALIGN(FLASH_PTR, 4K));
         SIZEOF(.data) +
         SIZEOF(.bss) +
         SIZEOF(.noinit) +
-        SIZEOF(.noinit_nonret) <= LENGTH(RAM_DLM), "RAM_DLM overflow!")
+        SIZEOF(.noinit_nonret) +
+        SIZEOF(._user_heap) <= LENGTH(RAM_DLM), "RAM_DLM overflow!")
 #endif
 ASSERT((BIN_SIZE) <= LENGTH(FLASH), "BIN FILE OVERFLOW");

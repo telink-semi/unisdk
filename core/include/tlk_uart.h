@@ -161,12 +161,13 @@ enum tlk_uart_fc_polarity
  * @brief Configure the UART module
  *
  * Resets the UART, sets the baudrate, parity, stop bits and RX timeout. The pins are set by
- * tlk_uart_tx_configure and tlk_uart_rx_configure. Must not be called during a transfer.
+ * tlk_uart_tx_configure and tlk_uart_rx_configure.
  *
  * @param dev       Pointer to the UART device
  * @param config    Pointer to the UART configuration
  *
- * @return TLK_UART_OK or TLK_UART_INVALID_ARG (dev or config is NULL)
+ * @return TLK_UART_OK, TLK_UART_BUSY (a TX or RX transfer is running) or TLK_UART_INVALID_ARG (dev
+ * or config is NULL)
  */
 enum tlk_uart_status tlk_uart_configure(struct tlk_uart_device*       dev,
                                         const struct tlk_uart_config* config);
@@ -182,7 +183,8 @@ enum tlk_uart_status tlk_uart_configure(struct tlk_uart_device*       dev,
  * @param dev       Pointer to the UART device
  * @param port_pin  TX pin
  *
- * @return TLK_UART_OK or TLK_UART_INVALID_ARG (dev is NULL or the pin is TLK_GPIO_PIN_NONE)
+ * @return TLK_UART_OK, TLK_UART_BUSY (TX is in use) or TLK_UART_INVALID_ARG (dev is NULL or the pin
+ * is TLK_GPIO_PIN_NONE)
  */
 enum tlk_uart_status tlk_uart_tx_configure(struct tlk_uart_device*        dev,
                                            const struct tlk_gpio_port_pin port_pin);
@@ -303,7 +305,8 @@ struct tlk_uart_xfer_status tlk_uart_tx_panic(struct tlk_uart_device* dev, const
  * @param dev       Pointer to the UART device
  * @param port_pin  RX pin
  *
- * @return TLK_UART_OK or TLK_UART_INVALID_ARG (dev is NULL or the pin is TLK_GPIO_PIN_NONE)
+ * @return TLK_UART_OK, TLK_UART_BUSY (RX is in use) or TLK_UART_INVALID_ARG (dev is NULL or the pin
+ * is TLK_GPIO_PIN_NONE)
  */
 enum tlk_uart_status tlk_uart_rx_configure(struct tlk_uart_device*        dev,
                                            const struct tlk_gpio_port_pin port_pin);
@@ -440,7 +443,8 @@ enum tlk_uart_status tlk_uart_rx_cycle(struct tlk_uart_device*             dev,
  * @param port_pin  RTS pin
  * @param polarity  RTS polarity
  *
- * @return TLK_UART_OK or TLK_UART_INVALID_ARG (dev is NULL or the pin is TLK_GPIO_PIN_NONE)
+ * @return TLK_UART_OK, TLK_UART_BUSY (RX is in use) or TLK_UART_INVALID_ARG (dev is NULL or the pin
+ * is TLK_GPIO_PIN_NONE)
  */
 enum tlk_uart_status tlk_uart_rts_start(struct tlk_uart_device*   dev,
                                         struct tlk_gpio_port_pin  port_pin,
@@ -454,7 +458,7 @@ enum tlk_uart_status tlk_uart_rts_start(struct tlk_uart_device*   dev,
  *
  * @param dev  Pointer to the UART device
  *
- * @return TLK_UART_OK or TLK_UART_INVALID_ARG (dev is NULL)
+ * @return TLK_UART_OK, TLK_UART_BUSY (RX is in use) or TLK_UART_INVALID_ARG (dev is NULL)
  */
 enum tlk_uart_status tlk_uart_rts_stop(struct tlk_uart_device* dev);
 #endif
@@ -472,7 +476,8 @@ enum tlk_uart_status tlk_uart_rts_stop(struct tlk_uart_device* dev);
  * @param port_pin  CTS pin
  * @param polarity  CTS polarity
  *
- * @return TLK_UART_OK or TLK_UART_INVALID_ARG (dev is NULL or the pin is TLK_GPIO_PIN_NONE)
+ * @return TLK_UART_OK, TLK_UART_BUSY (TX is in use) or TLK_UART_INVALID_ARG (dev is NULL or the pin
+ * is TLK_GPIO_PIN_NONE)
  */
 enum tlk_uart_status tlk_uart_cts_start(struct tlk_uart_device*   dev,
                                         struct tlk_gpio_port_pin  port_pin,
@@ -486,7 +491,7 @@ enum tlk_uart_status tlk_uart_cts_start(struct tlk_uart_device*   dev,
  *
  * @param dev  Pointer to the UART device
  *
- * @return TLK_UART_OK or TLK_UART_INVALID_ARG (dev is NULL)
+ * @return TLK_UART_OK, TLK_UART_BUSY (TX is in use) or TLK_UART_INVALID_ARG (dev is NULL)
  */
 enum tlk_uart_status tlk_uart_cts_stop(struct tlk_uart_device* dev);
 #endif

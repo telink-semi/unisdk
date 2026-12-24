@@ -45,16 +45,16 @@ void (*tlk_trap_ecall_callback)(void) = NULL;
  * @param[in]  cb - pointer to the callback function. Pass NULL to clear.
  * @return     None.
  */
-void tlk_trap_register_ecall_callback(void (*cb)(void))
+void tlk_trap_register_ecall_callback(tlk_isr_func_t cb)
 {
     tlk_trap_ecall_callback = cb;
 }
 
 /**
- * @brief     Default exception irq handler.
+ * @brief     Default fatal exception report, runs on the fault stack and never returns.
  * @return    None.
  */
-__attribute__((weak)) _tlk_attribute_ram_code_sec_ void tlk_exception_handle(void)
+__attribute__((weak, used)) _tlk_attribute_ram_code_sec_ void tlk_exception_report(void)
 {
     /* unhandled trap */
     tlk_exception_mtval   = tlk_read_csr(NDS_MTVAL);
@@ -77,6 +77,20 @@ __attribute__((weak)) _tlk_attribute_ram_code_sec_ void tlk_exception_handle(voi
 }
 
 /**
+ * @brief    Fatal exception entry: moves sp to the fault stack and calls tlk_exception_report().
+ *           The faulting stack may have overflowed or be corrupted, and switching it always keeps
+ *           its frames intact for a post-mortem. The stack protection is disarmed first, the new sp
+ *           is out of the protected window. Never returns.
+ * @return   None.
+ */
+__attribute__((naked)) _tlk_attribute_ram_code_sec_ void tlk_exception_handle(void)
+{
+    __asm__ volatile("csrw mhsp_ctl, zero\n"
+                     "la   sp, __tlk_fault_stack_top\n"
+                     "tail tlk_exception_report\n");
+}
+
+/**
  * @brief       This function service to handle all the platform pre-defined interrupt or exception.
  * @return      None.
  */
@@ -84,8 +98,17 @@ __attribute_trap_entry_ void tlk_trap_entry(void)
 {
     uint32_t mcause = tlk_read_csr(NDS_MCAUSE);
 
+    // 1. Interrupt
     if (TLK_BM_IS_SET(mcause, UNISDK_TRAP_MCAUSE_INTERRUPT_MASK))
     {
+        // 1.1. CLIC handles all IRQs
+#if TLK_IS_ENABLED(CONFIG_TLK_CLIC) && TLK_IS_DISABLED(CONFIG_TLK_CLIC_VECTOR_MODE)
+        extern void tlk_clic_handle(uint32_t src);
+
+        /* the exception code is the CLIC source */
+        tlk_clic_handle(mcause & UNISDK_TRAP_MCAUSE_EXCEPTION_CODE_MASK);
+#else
+        // 1.2. CSR mie register handles all IRQs (3/7/11)
         switch (mcause & UNISDK_TRAP_MCAUSE_EXCEPTION_CODE_MASK)
         {
 #if TLK_IS_ENABLED(CONFIG_TLK_MTIMER_IRQ)
@@ -97,12 +120,12 @@ __attribute_trap_entry_ void tlk_trap_entry(void)
             break;
         }
 #endif
-#if TLK_IS_ENABLED(CONFIG_TLK_PLIC_SW)
+#if TLK_IS_ENABLED(CONFIG_TLK_SWI)
         case UNISDK_TRAP_MCAUSE_EXCEPTION_CODE_MSI:
         {
-            extern void tlk_plic_sw_handle(void);
+            extern void tlk_swi_handle(void);
 
-            tlk_plic_sw_handle();
+            tlk_swi_handle();
             break;
         }
 #endif
@@ -121,7 +144,10 @@ __attribute_trap_entry_ void tlk_trap_entry(void)
             break;
         }
         }
+#endif
     }
+
+    // 2. Exception
     else
     {
         switch (mcause & UNISDK_TRAP_MCAUSE_EXCEPTION_CODE_MASK)

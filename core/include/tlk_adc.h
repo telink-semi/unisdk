@@ -70,6 +70,7 @@ enum tlk_adc_status
     TLK_ADC_OK,
     TLK_ADC_UNSUPPORTED,
     TLK_ADC_TIMEOUT,
+    TLK_ADC_INVALID_ARG,
 };
 
 /**
@@ -77,7 +78,8 @@ enum tlk_adc_status
  *
  * @param cfg - Desired configuration.
  *
- * @return TLK_ADC_UNSUPPORTED if unsupported parameters are provided, otherwise TLK_ADC_OK.
+ * @return TLK_ADC_OK, TLK_ADC_INVALID_ARG (cfg is NULL) or TLK_ADC_UNSUPPORTED (unsupported
+ *         parameters are provided).
  */
 enum tlk_adc_status tlk_adc_configure(struct tlk_adc_config* cfg);
 
@@ -87,7 +89,8 @@ enum tlk_adc_status tlk_adc_configure(struct tlk_adc_config* cfg);
  * @param buffer - Buffer to store the read values.
  * @param size - Number of samples, which should not be greater than the size of a buffer.
  *
- * @return TLK_ADC_TIMEOUT if configured timeout exceeded, otherwise TLK_ADC_OK.
+ * @return TLK_ADC_OK, TLK_ADC_INVALID_ARG (buffer is NULL or size is 0) or TLK_ADC_TIMEOUT
+ *         (configured timeout exceeded).
  */
 enum tlk_adc_status tlk_adc_read(uint16_t* buffer, uint32_t size);
 

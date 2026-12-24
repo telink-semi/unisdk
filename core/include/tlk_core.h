@@ -126,6 +126,8 @@ typedef enum
     TLK_FLD_FEATURE_VECTOR_MODE_EN          = TLK_BIT(1),
 } tlk_feature_e;
 
+typedef void (*tlk_isr_func_t)(void);
+
 /**
  * @brief Disable interrupts globally in the system.
  * @return  r - the MIE bit value of machine status register(MSTATUS).
@@ -150,6 +152,17 @@ _tlk_always_inline_ static unsigned int tlk_core_interrupt_restore(unsigned int 
 {
     __asm__ volatile("csrs mstatus, %0" ::"r"(en) : "memory");
     return 0;
+}
+
+/**
+ * @brief Checks whether interrupts are enabled globally (MSTATUS.MIE).
+ * @return  true if enabled, false if disabled (also always false inside a trap handler).
+ */
+_tlk_always_inline_ static bool tlk_core_interrupt_is_enabled(void)
+{
+    unsigned int r;
+    __asm__ volatile("csrr %0, mstatus" : "=r"(r)::"memory");
+    return (r & TLK_FLD_MSTATUS_MIE) != 0;
 }
 
 /**

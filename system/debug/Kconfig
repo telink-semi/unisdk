@@ -1,9 +1,5 @@
 menu "Debug configuration"
 
-config TLK_STACK_STATISTIC
-    bool "Stack painting for debug"
-
-
 menuconfig TLK_DEBUG_INTERFACES
     bool "Enable debug interfaces"
 
@@ -26,8 +22,7 @@ config TLK_DEBUG_GPIO
 
 endif # TLK_DEBUG_INTERFACES
 
-
 rsource "assert/Kconfig"
-source "$(KCONFIG_BINARY_DIR)/system/debug/log/Kconfig"
+rsource "log/Kconfig"
 
 endmenu

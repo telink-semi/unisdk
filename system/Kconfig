@@ -1,32 +1,12 @@
 menu "System configuration"
 
-menu "SoC configuration"
-
-config TLK_MEMORY_STACK_SIZE
-    int "Stack size in Kbytes"
-    default 4
-    range 1 16 if TLK_PM_RETENTION_MEMORY_SIZE_32K
-    range 1 32 if TLK_PM_RETENTION_MEMORY_SIZE_64K
-    range 1 64 if TLK_PM_RETENTION_MEMORY_SIZE_96K
-    range 1 96 if TLK_PM_RETENTION_MEMORY_SIZE_128K
-    range 1 128 if TLK_PM_RETENTION_MEMORY_SIZE_192K
-    range 1 192 if TLK_PM_RETENTION_MEMORY_SIZE_256K
-    range 1 96
-
-config ALLOW_DYNAMIC_MEMORY_ALLOCATION
-    bool "Allow dynamic memory allocation"
-    default n
-    help
-        If you want to use dynamic memory allocators in system predefined retention heap,
-        you have to enable this config.
-
-endmenu
-
-
+rsource "mem/Kconfig"
+rsource "Kconfig.mem"
+rsource "multicore/Kconfig.multicore"
 rsource "debug/Kconfig"
-rsource "task_planner/Kconfig.task_planner"
-rsource "storage/Kconfig.nv_storage"
-
+rsource "osal/Kconfig"
+rsource "task_planner/Kconfig"
+rsource "storage/Kconfig"
 
 menu "Other configuration"
 

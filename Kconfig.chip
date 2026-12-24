@@ -53,5 +53,5 @@ config TLK_CASE
     default "QFN68" if TLK_HAS_QFN68_CASE
     default "QFN88" if TLK_HAS_QFN88_CASE
 
-# MCU packages Kconfig files
+
 rsource "packages/Kconfig.mcu"

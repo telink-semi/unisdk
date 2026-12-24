@@ -7,6 +7,10 @@ import sys
 import yaml
 import re
 
+from pathlib import Path
+
+from benedict.core import merge
+
 INPUT_FILE = ""
 OUT_FILE   = ""
 
@@ -56,8 +60,9 @@ def emit_defines(prefix, value, out):
     else:
         # Single element — Add a single #define
         define = "UNISDK_" + "_".join(str(p).upper() for p in prefix)
+        # 1/0, not true/false: also right in #if without stdbool.h (e.g. in .S)
         if isinstance(value, bool):
-            value = "true" if value else "false"
+            value = 1 if value else 0
 
         out.append(f"#define {define} {value}")
 
@@ -80,23 +85,25 @@ def generate_header(data):
     return "\n".join(lines)
 
 def main():
-    if len(sys.argv) != 3:
-        log("Usage: properties_gen.py <input.yaml> <output.h>", is_error=True)
+    if len(sys.argv) < 3:
+        log("Usage: properties_gen.py <input.yaml>... <output.h>", is_error=True)
 
     global INPUT_FILE, OUT_FILE
-    INPUT_FILE = sys.argv[1]
-    OUT_FILE   = sys.argv[2]
+    INPUT_FILE = " + ".join(sys.argv[1:-1])
+    OUT_FILE   = sys.argv[-1]
 
-    # Read and parse the input YAML file
-    try:
-        with open(INPUT_FILE, "r") as f:
-            data = yaml.load(f, Loader=MySafeLoader)
-    except FileNotFoundError:
-        log(f"File not found: {INPUT_FILE}", is_error=True)
-    except yaml.YAMLError as e:
-        log(f"YAML parse error: {e}", is_error=True)
-    except Exception as e:
-        log(f"Failed to read input: {e}", is_error=True)
+    # Read and parse the input YAML files: each one is merged into the ones before it
+    data = {}
+    for input_file in sys.argv[1:-1]:
+        try:
+            with open(input_file, "r") as f:
+                merge(data, yaml.load(f, Loader=MySafeLoader) or {})
+        except FileNotFoundError:
+            log(f"File not found: {input_file}", is_error=True)
+        except yaml.YAMLError as e:
+            log(f"YAML parse error: {e}", is_error=True)
+        except Exception as e:
+            log(f"Failed to read input: {e}", is_error=True)
 
     if not data:
         log("Empty or null YAML — nothing to generate")
@@ -110,10 +117,11 @@ def main():
     except Exception as e:
         log(f"Failed to generate header: {e}", is_error=True)
 
-    # Write output header file
+    # Write output header file, only if it changed: the header is shared by the CPUs' builds
     try:
-        with open(OUT_FILE, "w") as f:
-            f.write(content)
+        out_file = Path(OUT_FILE)
+        if not out_file.is_file() or out_file.read_text() != content:
+            out_file.write_text(content)
     except Exception as e:
         log(f"Failed to write output: {e}", is_error=True)
 

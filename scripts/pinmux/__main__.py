@@ -14,6 +14,8 @@ parser = argparse.ArgumentParser(description="Pinmux Configuration Tool")
 parser.add_argument("--root_dir", nargs='?', type=Path, help="Root directory")
 parser.add_argument("--build_dir", nargs='?', type=Path, help="Build directory")
 parser.add_argument("--project_dir", required=True, type=Path, help="Project directory")
+parser.add_argument("--chip_config", type=Path, help="chip.config (default: in the build directory)")
+parser.add_argument("--build_config", type=Path, help="build.config of the core built (default: in the build directory)")
 parser.add_argument("--try-skip-ui", action="store_true", help="Skip opening the UI if possible")
 parser.add_argument("--no-ui", action="store_true", help="Prohibit opening the UI")
 
@@ -33,7 +35,8 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-path_manager = PathManager(root_dir=args.root_dir, build_dir=args.build_dir, project_dir=args.project_dir)
+path_manager = PathManager(root_dir=args.root_dir, build_dir=args.build_dir, project_dir=args.project_dir,
+                           chip_config=args.chip_config, build_config=args.build_config)
 
 manager = PinmuxManager(path_manager)
 manager.read()

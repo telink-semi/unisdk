@@ -87,12 +87,16 @@ _START:
 
     call _WDT_ERRATA
 
+    /* A bootloader may have chain-loaded us with its HW stack protection still armed:
+       disarm it before moving sp outside of the bootloader's stack window. */
+    csrw   mhsp_ctl, zero
+
     /* Initialize stack pointer */
     la     t0, _STACK_TOP
     mv     sp, t0
 
 
-#if TLK_IS_ENABLED(CONFIG_TLK_STACK_STATISTIC)
+#if TLK_IS_ENABLED(CONFIG_TLK_MEMORY_STACK_PAINTING)
     la      t1, _Stack_Size          /* Load stack size from linker */
     sub     t2, t0, t1               /* t2 = stack bottom (TOP - SIZE) */
     li      t3, 0x55555555           /* Mask to fill */
@@ -205,11 +209,6 @@ _IEND:
     .align 2
 
 default_irq_entry:
-1:  j 1b
-
-       .weak trap_handler
-
-trap_handler:
 1:  j 1b
 
     .macro INTERRUPT num

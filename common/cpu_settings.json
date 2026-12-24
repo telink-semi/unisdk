@@ -1,0 +1,12 @@
+{
+  "description": "CPU flags for the andes toolchains, by CONFIG_TLK_CPU (packages/Kconfig.mcu). Applied to every asm/C/C++ compile and the link, after common/build_settings.json and before the toolchain's extra_flags (core/toolchains.yaml).",
+  "cpus": {
+    "D25": [
+      "-mcpu=d25f",
+      "-mext-dsp"
+    ],
+    "N22": [
+      "-mcpu=n22"
+    ]
+  }
+}

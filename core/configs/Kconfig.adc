@@ -1,0 +1,39 @@
+menuconfig TLK_ADC
+    bool "ADC"
+    select TLK_GPIO
+
+if TLK_ADC
+
+menuconfig TLK_ADC_RESERVE_PINMUX
+    bool "Reserve pinmux"
+    default n
+    help
+        Reserve ADC input pin in the pinmux configuration.
+
+config TLK_ADC_DIFF_RESERVE_PINMUX
+    bool "Reserve diff pin"
+    default n
+    depends on TLK_ADC_RESERVE_PINMUX
+    depends on TLK_ADC_DIFF_MODE
+
+config TLK_ADC_DIFF_MODE
+    bool "Use differential mode"
+    default n
+    help
+        Enable differential input mode. When disabled, only
+        single-ended measurements are available and adc_diff
+        pins are neither selectable nor reserved.
+
+config TLK_ADC_DMA
+    bool "Enable DMA support"
+    select TLK_DMA
+
+if TLK_PM
+
+config TLK_ADC_PM_DEVICE
+    bool "Enable PM support"
+    default y
+
+endif # TLK_PM
+
+endif # TLK_ADC

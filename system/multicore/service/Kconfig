@@ -1,0 +1,4 @@
+# This CPU runs the service. What it needs is selected in system/multicore/Kconfig.multicore
+config TLK_MULTICORE_SERVICE
+    bool
+    default y

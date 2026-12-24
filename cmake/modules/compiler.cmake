@@ -30,6 +30,7 @@ if(DEFINED TLK_TOOLCHAIN_NAME_CACHED
     unset(TLK_TOOLCHAIN_NAME_CACHED CACHE)
     unset(TLK_TOOLCHAIN_PATH_CACHED CACHE)
     unset(TLK_TOOLCHAIN_PREFIX_CACHED CACHE)
+    unset(TLK_TOOLCHAIN_VERSION_CACHED CACHE)
 
     # A new compiler on a configured cache makes CMake delete the whole cache.
     # Drop only the old toolchain instead: its tools in the cache and CMake's
@@ -108,7 +109,10 @@ if(NOT DEFINED TLK_TOOLCHAIN_DISCOVERED)
         # Parse JSON output to extract toolchain_path and prefix
         string(JSON TELINK_TOOLCHAIN_PATH GET "${TOOLCHAIN_JSON}" "toolchain_path")
         string(JSON TLK_TOOLCHAIN_PREFIX GET "${TOOLCHAIN_JSON}" "prefix")
-        message(STATUS "Discovered toolchain path: ${TELINK_TOOLCHAIN_PATH} (prefix: ${TLK_TOOLCHAIN_PREFIX})")
+        # The toolchain_versions key of core/toolchains.yaml, e.g. andes-riscv32-v5f-gcc14.2:
+        # names the prebuilt module libraries built with it (telink_add_module_library()).
+        string(JSON TLK_TOOLCHAIN_VERSION GET "${TOOLCHAIN_JSON}" "toolchain_version")
+        message(STATUS "Discovered toolchain path: ${TELINK_TOOLCHAIN_PATH} (prefix: ${TLK_TOOLCHAIN_PREFIX}, version: ${TLK_TOOLCHAIN_VERSION})")
 
         # Some toolchain builds (e.g. the hardware-FPU "v5f" variant) need extra
         # -march/-mabi flags that don't match the SoC-generic -mcpu default, so
@@ -163,6 +167,10 @@ if(NOT DEFINED TLK_TOOLCHAIN_DISCOVERED)
         "${TLK_TOOLCHAIN_EXTRA_FLAGS}"
         CACHE STRING "Extra compiler/linker flags for cached toolchain path" FORCE
     )
+    if(DEFINED TLK_TOOLCHAIN_VERSION)
+        set(TLK_TOOLCHAIN_VERSION_CACHED "${TLK_TOOLCHAIN_VERSION}"
+            CACHE STRING "toolchains.yaml toolchain version for cached toolchain path" FORCE)
+    endif()
 
     # Mark toolchain as discovered so subsequent cmake re-configures
     # skip re-discovery as long as the toolchain hasn't changed.
@@ -172,6 +180,23 @@ endif()
 # Restore extra_flags from cache on reconfigures that skip toolchain discovery.
 if(NOT DEFINED TLK_TOOLCHAIN_EXTRA_FLAGS AND DEFINED TLK_TOOLCHAIN_EXTRA_FLAGS_CACHED)
     set(TLK_TOOLCHAIN_EXTRA_FLAGS "${TLK_TOOLCHAIN_EXTRA_FLAGS_CACHED}")
+endif()
+if(NOT DEFINED TLK_TOOLCHAIN_VERSION AND DEFINED TLK_TOOLCHAIN_VERSION_CACHED)
+    set(TLK_TOOLCHAIN_VERSION "${TLK_TOOLCHAIN_VERSION_CACHED}")
+endif()
+
+# CPU flags of the selected core (CONFIG_TLK_CPU) from common/cpu_settings.json: applied to every
+# compile here and to the link in linker.cmake. Only the andes toolchains: build_settings_zephyr.json
+# targets the CPU generically
+set(TLK_CPU_FLAGS "")
+if(NOT CONFIG_TLK_TOOLCHAIN_TYPE STREQUAL "zephyr")
+    file(READ "${TELINK_BASE}/common/cpu_settings.json" _TLK_CPU_JSON)
+    string(JSON _TLK_CPU_FLAGS_JSON ERROR_VARIABLE _cpu_err GET "${_TLK_CPU_JSON}" cpus ${CONFIG_TLK_CPU})
+    if(_cpu_err)
+        message(FATAL_ERROR "CPU '${CONFIG_TLK_CPU}' has no flags in ${TELINK_BASE}/common/cpu_settings.json")
+    endif()
+    json_to_list(${_TLK_CPU_FLAGS_JSON} TLK_CPU_FLAGS)
+    message(STATUS "CPU flags: ${TLK_CPU_FLAGS}")
 endif()
 
 # Enable compile_commands.json generation
@@ -255,6 +280,10 @@ function(telink_apply_compiler_options target)
     if(CPP_OPTS)
         json_to_list(${CPP_OPTS} CPP_OPTS_LIST CPP_OPTS_STR)
         target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>: ${CPP_OPTS_LIST}>)
+    endif()
+
+    if(TLK_CPU_FLAGS)
+        target_compile_options(${target} PRIVATE ${TLK_CPU_FLAGS})
     endif()
 
     # Apply toolchain-specific extra flags (e.g. -march/-mabi for the hardware-FPU

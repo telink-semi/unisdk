@@ -1,5 +1,9 @@
 #include "core/include/tlk_dma.h"
+#include "properties/tlk_chip.h"
 #include "system/debug/assert/tlk_assert.h"
+
+/* A slave core's channels are the master's: its tlk_dma_chn_request/release go to the server */
+#if UNISDK_CHIP_CPU_MASTER
 
 /* ==== CHANNELS MANAGEMENT ==== */
 #define _TLK_GET_CONFIG_WITH_DMA(name) CONFIG_TLK_##name##_DMA
@@ -18,17 +22,15 @@ enum tlk_dma_function_channels
 tlk_static_assert(TLK_DMA_RESERVED_COUNT < UNISDK_DMA_CHN_COUNT,
                   "Too many requests for DMA channels!");
 
-#define TLK_DMA_DECLARE_CHANNEL_FOR_RESERVATION(num) uint8_t tlk_dma##num : 1;
-#define TLK_DMA_GET_RESERVATION(num)                 UNISDK_DMA_RESERVATIONS_##num
+#define TLK_DMA_GET_RESERVATION(num) UNISDK_DMA_RESERVATIONS_##num
 
-#define TLK_DMA_DECLARE_CHANNEL_WITH_RESERVATION(num)                                              \
-    .tlk_dma##num =                                                                                \
-        TLK_IF_ENABLED_ELSE(TLK_GET_CONFIG_WITH_DMA(TLK_DMA_GET_RESERVATION(num)), (1), (0)),
+#define TLK_DMA_RESERVATION_BIT(num)                                                               \
+    | TLK_IF_ENABLED_ELSE(                                                                         \
+          TLK_GET_CONFIG_WITH_DMA(TLK_DMA_GET_RESERVATION(num)), (TLK_BIT(num)), (0))
 
-static struct
-{
-    TLK_FOR_CALL(UNISDK_DMA_CHN_COUNT, TLK_DMA_DECLARE_CHANNEL_FOR_RESERVATION)
-} tlk_dma_channels = {TLK_FOR_CALL(UNISDK_DMA_CHN_COUNT, TLK_DMA_DECLARE_CHANNEL_WITH_RESERVATION)};
+tlk_static_assert(UNISDK_DMA_CHN_COUNT <= 32, "Channel mask is 32 bits");
+
+static uint32_t tlk_dma_channels = 0 TLK_FOR_CALL(UNISDK_DMA_CHN_COUNT, TLK_DMA_RESERVATION_BIT);
 /* ==== CHANNELS MANAGEMENT ==== */
 
 /* ==== DRIVER APIs ==== */
@@ -36,9 +38,9 @@ enum tlk_dma_chn tlk_dma_chn_request(void)
 {
     for (uint8_t i = 0; i < UNISDK_DMA_CHN_COUNT; i++)
     {
-        if (!TLK_BM_IS_SET(*(uint8_t*) &tlk_dma_channels, TLK_BIT(i)))
+        if (!TLK_BM_IS_SET(tlk_dma_channels, TLK_BIT(i)))
         {
-            TLK_BM_SET(*(uint8_t*) &tlk_dma_channels, TLK_BIT(i));
+            TLK_BM_SET(tlk_dma_channels, TLK_BIT(i));
             return i;
         }
     }
@@ -48,6 +50,8 @@ enum tlk_dma_chn tlk_dma_chn_request(void)
 
 void tlk_dma_chn_release(enum tlk_dma_chn chn)
 {
-    TLK_BM_CLR(*(uint8_t*) &tlk_dma_channels, TLK_BIT(chn));
+    TLK_BM_CLR(tlk_dma_channels, TLK_BIT(chn));
 }
 /* ==== DRIVER APIs ==== */
+
+#endif

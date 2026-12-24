@@ -6,7 +6,10 @@
 #endif
 
 /**
- * @brief     Non-blocking sleep function.
+ * @brief     Sleeps for the given time.
+ * @details   Without an OS the CPU sleeps through the PM (if enabled) or waits for the MTIMER
+ *            interrupt. Under an OS the calling task is delayed (rounded up to whole OS ticks) and
+ *            the other tasks run; before the scheduler starts it busy-waits.
  * @param     duration_ms - sleep duration in milliseconds.
  * @return    None.
  */

@@ -89,7 +89,18 @@ enum tlk_gpio_mux
     TLK_FOR_CALL(UNISDK_GPIO_FUNCTION_COUNT, DECLARE_GPIO_MUX_FUNCTION)
 };
 
-#if TLK_IS_ENABLED(CONFIG_TLK_PLIC)
+/*
+ * GPIO interrupts: the core's own (through its PLIC), or - on a slave core (e.g. the TL322X N22) -
+ * the master core's, forwarded over the mailbox (CONFIG_TLK_GPIO_REMOTE_IRQ): edge triggers only,
+ * the callbacks run in the mailbox interrupt and must not call the tlk_gpio API.
+ */
+#if TLK_IS_ENABLED(CONFIG_TLK_PLIC) || TLK_IS_ENABLED(CONFIG_TLK_GPIO_REMOTE_IRQ)
+#define TLK_GPIO_HAS_IRQ 1
+#else
+#define TLK_GPIO_HAS_IRQ 0
+#endif
+
+#if TLK_GPIO_HAS_IRQ
 
 enum tlk_gpio_intr_trigger
 {
@@ -189,11 +200,14 @@ bool tlk_gpio_pin_read(enum tlk_gpio_port port, enum tlk_gpio_pin pin);
  */
 void tlk_gpio_set_mux(enum tlk_gpio_port port, enum tlk_gpio_pin pin, enum tlk_gpio_mux mux);
 
-#if TLK_IS_ENABLED(CONFIG_TLK_PLIC)
+#if TLK_GPIO_HAS_IRQ
 /**
  * @brief Configure GPIO interrupt trigger.
  *
  * Sets the interrupt trigger type for the given pin.
+ * With CONFIG_TLK_GPIO_REMOTE_IRQ: configured on the master core, which then forwards the pin's
+ * interrupts here; level triggers are refused there (they'd keep firing until this core clears
+ * their cause).
  *
  * @param port    GPIO port.
  * @param pin     GPIO pin.

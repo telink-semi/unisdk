@@ -28,12 +28,6 @@ manifest:
       submodules: true
       path: unisdk/modules/mbedtls/repo
 
-    - name: ble_controller
-      remote: telink
-      repo-path: unisdk-ble_controller
-      path: unisdk/modules/ble_controller
-      revision: 182c607d6199a456ddee337b849ad7a2d433481a
-
     - name: mcuboot
       url: https://github.com/telink-semi/mcuboot.git
       revision: 346f7374ff4467e40b5594658f8ac67a5e9813c9
@@ -43,6 +37,11 @@ manifest:
       url: https://github.com/armink/FlashDB.git
       revision: 9f7ea2a438c097a13c275e9b1fb28f723717e9ec
       path: unisdk/modules/FlashDB/repo
+
+    - name: freertos-kernel
+      url: https://github.com/FreeRTOS/FreeRTOS-Kernel.git
+      revision: 8a59a4b19bf72977819feddef87d41163ced7004
+      path: unisdk/modules/FreeRTOS_Kernel/repo
 
   self:
     path: unisdk

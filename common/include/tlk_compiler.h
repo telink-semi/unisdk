@@ -48,4 +48,17 @@
 
 #define _tlk_attribute_aes_data_sec_ __attribute__((section(".aes_data")))
 
+/* EXPERIMENTAL - per-core prefix markers of a multi-core SoC (e.g. TL322X_N22 in a D25 image,
+ * packages/TL322X/soc/TL322X/CMakeLists.txt): the marked definition goes into its own
+ * .tlk_other_cpu.<n> section, which the linker script drops. noipa: a call the compiler would
+ * inline (or fold into a constant) in the same file must stay a call, so it fails to link
+ * ("defined in discarded section") instead of running the other core's code here. GCC ignores
+ * noipa on a variable with a -Wattributes warning, hence the pragma (for the rest of the file).
+ * unused: a static definition of the other core is unused here, by design. */
+#define _TLK_OTHER_CPU_STR2(x) #x
+#define _TLK_OTHER_CPU_STR(x)  _TLK_OTHER_CPU_STR2(x)
+#define _tlk_attribute_other_cpu_                                                                  \
+    _Pragma("GCC diagnostic ignored \"-Wattributes\"")                                             \
+        __attribute__((section(".tlk_other_cpu." _TLK_OTHER_CPU_STR(__COUNTER__)), noipa, unused))
+
 #endif

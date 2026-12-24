@@ -1,0 +1,41 @@
+menu "PM Multi-core Sample Configuration"
+
+config TLK_PM_MULTICORE_DEMO
+    def_bool y
+    depends on master:TLK_CPU_N22
+    select TLK_GPIO
+    # The key's GPIO interrupt: the D25's own PLIC, forwarded to the N22: each core has only one of them
+    select TLK_PLIC
+    select TLK_GPIO_REMOTE_IRQ
+    # The N22's handler hands over to it
+    select TLK_SWI if TLK_GPIO_REMOTE_IRQ
+    help
+      TL322X with the N22 on: the sample runs on both cores at once, each
+      with its own key and LED (README.md).
+
+choice TLK_PM_MULTICORE_DEMO_SLEEP
+    prompt "Sleep mode"
+    depends on TLK_PM_MULTICORE_DEMO && TLK_PM_SERVER
+    default TLK_PM_MULTICORE_DEMO_SLEEP_DEEP_RETENTION if TLK_PM_RAM_RETENTION_ENABLE
+    default TLK_PM_MULTICORE_DEMO_SLEEP_SUSPEND
+    help
+      The D25's sleep. The N22 only reports that it is idle (README.md).
+
+config TLK_PM_MULTICORE_DEMO_SLEEP_DEEP_RETENTION
+    bool "Deep retention"
+    depends on TLK_PM_RAM_RETENTION_ENABLE
+    help
+      The whole chip powered down, the SRAM kept: both cores restarted into
+      their saved contexts.
+
+config TLK_PM_MULTICORE_DEMO_SLEEP_SUSPEND
+    bool "Suspend"
+    depends on TLK_PM_SUSPEND
+    help
+      The clocks stopped, the D25 and its peripherals kept. What happens to
+      the N22 is chosen with TLK_PM_N22_SUSPEND: powered down and
+      cold-started after the wake-up, or kept powered and going on.
+
+endchoice
+
+endmenu

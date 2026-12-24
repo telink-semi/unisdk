@@ -24,6 +24,7 @@ enum tlk_i2c_status
     TLK_I2C_TIMEOUT,
     TLK_I2C_NACK,
     TLK_I2C_UNSUPPORTED,
+    TLK_I2C_INVALID_ARG,
 };
 
 enum tlk_i2c_event
